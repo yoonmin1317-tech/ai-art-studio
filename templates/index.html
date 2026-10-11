@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Art Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,600&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --wall: #e7e0cf;
+    --wall-edge: #d6cbae;
+    --plinth: #faf6ec;
+    --frame: #2a2118;
+    --frame-line: #b0894f;
+    --ink: #2a241c;
+    --ink-soft: #776b57;
+    --accent: #7c2431;
+    --accent-hover: #5e1a24;
+    --gold: #a9803f;
+    --danger: #8c2a2a;
+    --danger-bg: #f7e9e6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: 'EB Garamond', Georgia, serif;
+    color: var(--ink);
+    background: radial-gradient(ellipse at 50% -10%, #f3eee0 0%, var(--wall) 45%, var(--wall-edge) 100%);
+    padding: 40px 24px 64px;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+
+  .gallery-heading { text-align: center; margin-bottom: 36px; }
+  .eyebrow {
+    margin: 0 0 10px;
+    font-family: 'EB Garamond', serif;
+    font-size: .82rem;
+    letter-spacing: .28em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+  h1 {
+    margin: 0 0 10px;
+    font-family: 'Playfair Display', serif;
+    font-weight: 800;
+    font-size: 2.6rem;
+    letter-spacing: .01em;
+    color: var(--ink);
+  }
+  .hr-orn {
+    width: 90px;
+    height: 1px;
+    margin: 0 auto 14px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  }
+  p.sub {
+    margin: 0 auto 24px;
+    max-width: 480px;
+    color: var(--ink-soft);
+    font-size: 1.05rem;
+    font-style: italic;
+  }
+
+  .card {
+    background: var(--plinth);
+    border-radius: 3px;
+    box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 18px 40px rgba(30,22,12,.16), 0 1px 3px rgba(30,22,12,.1);
+    padding: 34px;
+    width: 100%;
+    border: 1px solid rgba(176,137,79,.18);
+  }
+  h2 {
+    font-family: 'Playfair Display', serif;
+    font-weight: 700;
+    font-size: 1.35rem;
+    color: var(--ink);
+    margin: 0 0 4px;
+  }
+  label {
+    display: block;
+    font-weight: 600;
+    font-size: .82rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    color: var(--ink-soft);
+  }
+  input, select, textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid #cdbf9e;
+    background: #fffdf8;
+    border-radius: 2px;
+    font-size: 1.05rem;
+    margin-bottom: 18px;
+    font-family: 'EB Garamond', Georgia, serif;
+    color: var(--ink);
+  }
+  textarea { resize: vertical; min-height: 76px; }
+  .style-preview {
+    margin: -12px 0 18px;
+    font-size: .85rem;
+    font-style: italic;
+    color: var(--ink-soft);
+    line-height: 1.5;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  select {
+    background-color: #fffdf8;
+    appearance: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8'><path d='M1 1l5 5 5-5' stroke='%23776b57' stroke-width='2' fill='none' stroke-linecap='round'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    cursor: pointer;
+  }
+  button {
+    padding: 13px;
+    border: none;
+    border-radius: 2px;
+    background: var(--accent);
+    color: #fdf6ec;
+    font-family: 'EB Garamond', serif;
+    font-size: .95rem;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  button:hover { background: var(--accent-hover); }
+  button:disabled { background: #c1a9ac; cursor: not-allowed; }
+  #genBtn { width: 100%; }
+  .error {
+    margin-top: 18px;
+    padding: 14px 16px;
+    border-radius: 2px;
+    background: var(--danger-bg);
+    border: 1px solid rgba(140,42,42,.25);
+    color: var(--danger);
+    font-size: .88rem;
+    font-family: 'EB Garamond', serif;
+    white-space: pre-wrap;
+  }
+
+  /* ---- tabs ---- */
+  .tab-bar {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 30px;
+    border-bottom: 1px solid rgba(176,137,79,.3);
+  }
+  .tab-btn {
+    flex: 1;
+    background: none;
+    border: none;
+    border-radius: 0;
+    padding: 10px 6px 12px;
+    margin-bottom: -1px;
+    font-size: .82rem;
+    letter-spacing: .06em;
+    color: var(--ink-soft);
+    border-bottom: 2px solid transparent;
+  }
+  .tab-btn:hover { background: none; color: var(--ink); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* ---- sketch tab ---- */
+  .sketch-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 10px;
+  }
+  .sketch-toolbar .stroke-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: .78rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    margin: 0;
+  }
+  .sketch-toolbar .stroke-label input[type="range"] { width: 100px; margin: 0; }
+  #clearSketchBtn {
+    background: none;
+    border: 1px solid #cdbf9e;
+    color: var(--ink-soft);
+    padding: 6px 12px;
+    font-size: .72rem;
+  }
+  #clearSketchBtn:hover { background: var(--danger-bg); color: var(--danger); border-color: rgba(140,42,42,.35); }
+  #sketchCanvas {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    aspect-ratio: 1 / 1;
+    margin: 0 auto 20px;
+    background: #fffdf8;
+    border: 10px solid var(--frame);
+    box-shadow: inset 0 0 0 1px rgba(176,137,79,.5), 0 10px 24px rgba(30,22,12,.25);
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  /* ---- layered canvas ---- */
+  .layers-section h2 { margin-bottom: 4px; }
+  .draft-preview {
+    width: 100%;
+    max-width: 320px;
+    display: block;
+    margin: 0 auto 18px;
+    border: 10px solid var(--frame);
+    box-shadow: inset 0 0 0 1px rgba(176,137,79,.5), 0 10px 24px rgba(30,22,12,.25);
+    cursor: zoom-in;
+  }
+  .layer-chips { margin-bottom: 18px; }
+  .layer-chip {
+    display: block;
+    font-size: .82rem;
+    color: var(--ink-soft);
+    background: #f2ead9;
+    border: 1px solid rgba(176,137,79,.2);
+    border-radius: 2px;
+    padding: 7px 11px;
+    margin-bottom: 6px;
+  }
+  .layer-actions { display: flex; gap: 10px; margin-bottom: 26px; }
+  .layer-actions button { flex: 1; }
+  .save-btn { background: #3f6b4a; }
+  .save-btn:hover { background: #305a3b; }
+  input[type="range"] { padding: 0; margin-bottom: 8px; accent-color: var(--accent); }
+  .opacity-label { display: flex; justify-content: space-between; align-items: baseline; }
+  .opacity-label label { margin-bottom: 8px; }
+  .opacity-label span { font-size: .85rem; color: var(--ink-soft); }
+
+  /* ---- gallery ---- */
+  .gallery-section { margin-top: 30px; }
+  .gallery-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 22px;
+  }
+  .clear-btn {
+    background: none;
+    border: 1px solid #cdbf9e;
+    color: var(--danger);
+    font-size: .78rem;
+    font-weight: 600;
+    padding: 8px 14px;
+  }
+  .clear-btn:hover { background: var(--danger-bg); border-color: rgba(140,42,42,.35); }
+  .empty-state {
+    text-align: center;
+    color: var(--ink-soft);
+    font-style: italic;
+    font-size: .95rem;
+    padding: 48px 20px;
+    background: #f2ead9;
+    border: 1px dashed rgba(176,137,79,.4);
+  }
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 34px;
+  }
+  .gallery-item { display: flex; flex-direction: column; }
+  .frame {
+    background: var(--frame);
+    padding: 12px;
+    box-shadow: inset 0 0 0 1px rgba(176,137,79,.55), 0 18px 34px rgba(20,14,8,.4), 0 3px 8px rgba(20,14,8,.3);
+  }
+  .frame .mat {
+    background: #f5f1e6;
+    padding: 10px;
+  }
+  .frame img {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    display: block;
+    cursor: zoom-in;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.1);
+  }
+  .placard {
+    background: var(--plinth);
+    border: 1px solid rgba(176,137,79,.2);
+    border-top: none;
+    padding: 14px 16px 12px;
+    text-align: center;
+  }
+  .title-form { margin: 0 0 6px; position: relative; }
+  .placard-title-input {
+    width: 100%;
+    margin: 0;
+    padding: 2px 4px;
+    border: 1px solid transparent;
+    background: transparent;
+    font-size: 1.05rem;
+    font-style: italic;
+    font-family: 'EB Garamond', Georgia, serif;
+    color: var(--ink);
+    text-align: center;
+    border-radius: 2px;
+  }
+  .placard-title-input:hover { border-color: rgba(176,137,79,.35); }
+  .placard-title-input:focus {
+    outline: none;
+    border-color: var(--gold);
+    background: #fffdf8;
+  }
+  .rename-save {
+    display: none;
+    margin-top: 4px;
+    padding: 4px 10px;
+    font-size: .68rem;
+    letter-spacing: .08em;
+  }
+  .title-form.dirty .rename-save { display: inline-block; }
+  .placard-medium {
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin: 0 0 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(176,137,79,.25);
+  }
+  .placard-prompt {
+    font-size: .76rem;
+    font-style: italic;
+    color: var(--ink-soft);
+    margin: 0 0 10px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .placard-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: .72rem;
+    color: var(--ink-soft);
+  }
+  .item-actions a, .item-actions button {
+    background: none;
+    border: none;
+    padding: 0 4px;
+    color: var(--ink-soft);
+    font-size: .95rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .item-actions button:hover, .item-actions a:hover { color: var(--accent); }
+
+  /* ---- lightbox ---- */
+  #lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(18, 13, 8, .92);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    padding: 32px;
+    cursor: zoom-out;
+  }
+  #lightbox.show { display: flex; }
+  #lightbox img {
+    max-width: 100%;
+    max-height: 88vh;
+    border: 14px solid var(--frame);
+    box-shadow: inset 0 0 0 1px rgba(176,137,79,.55), 0 24px 60px rgba(0,0,0,.5);
+  }
+
+  /* ---- loading overlay ---- */
+  #loading {
+    position: fixed;
+    inset: 0;
+    background: rgba(24, 18, 12, .88);
+    backdrop-filter: blur(4px);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    color: #fdf6ec;
+    text-align: center;
+    padding: 24px;
+  }
+  #loading.show { display: flex; }
+  .spinner {
+    width: 54px;
+    height: 54px;
+    border: 3px solid rgba(253,246,236,.25);
+    border-top-color: var(--gold);
+    border-radius: 50%;
+    animation: spin .9s linear infinite;
+    margin-bottom: 20px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading h2 { margin: 0 0 8px; font-size: 1.2rem; color: #fdf6ec; }
+  #loading p { margin: 0; font-size: .88rem; font-style: italic; opacity: .8; font-family: 'EB Garamond', serif; }
+</style>
+</head>
+<body>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <h2>Creating your art…</h2>
+    <p>This usually takes 10–30 seconds. Please don't close the page.</p>
+  </div>
+
+  <div id="lightbox"><img id="lightbox-img" src="" alt=""></div>
+
+  <div class="wrap">
+    <div class="gallery-heading">
+      <p class="eyebrow">Now Exhibiting</p>
+      <h1>AI Art Studio</h1>
+      <div class="hr-orn"></div>
+      <p class="sub">Describe anything, pick a style, and it joins your gallery below.</p>
+    </div>
+
+    <div class="card">
+      <div class="tab-bar">
+        <button type="button" class="tab-btn active" data-tab="generate">Single Piece</button>
+        <button type="button" class="tab-btn" data-tab="layers">Layered Canvas</button>
+        <button type="button" class="tab-btn" data-tab="sketch">Sketch + Prompt</button>
+      </div>
+
+      <div class="tab-panel" data-panel="generate">
+        <form method="POST" action="{{ url_for('generate') }}" id="genForm">
+          <label for="prompt">What should we create?</label>
+          <textarea id="prompt" name="prompt" rows="3"
+                    placeholder="e.g. a lighthouse on a stormy cliff at dusk" required></textarea>
+
+          <label for="style">Pick an art style</label>
+          <select id="style" name="style">
+            {% for group_label, values in style_groups %}
+              <optgroup label="{{ group_label }}">
+                {% for value in values %}
+                  <option value="{{ value }}" {% if value == default_style %}selected{% endif %}>{{ art_styles[value][0] }}</option>
+                {% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+          <p class="style-preview" id="stylePreview"></p>
+
+          <button type="submit" id="genBtn">Generate Art</button>
+        </form>
+      </div>
+
+      <div class="tab-panel" data-panel="layers" hidden>
+        <p class="sub" style="margin:0 0 24px; text-align:left; max-width:none;">Add layers one at a time — each new layer is generated separately, then blended on top of the ones below it.</p>
+
+        {% if draft_preview %}
+          <img src="{{ draft_preview }}" alt="Current layered composition" class="draft-preview" onclick="openLightbox(this.src)">
+          <div class="layer-chips">
+            {% for layer in draft_layers %}
+              <span class="layer-chip">{{ loop.index }}. {{ layer.style_label }} — {{ layer.prompt }}{% if not loop.first %} ({{ (layer.opacity * 100)|round|int }}% opacity){% endif %}</span>
+            {% endfor %}
+          </div>
+          <div class="layer-actions">
+            <form method="POST" action="{{ url_for('save_layers') }}" style="display:inline">
+              <button type="submit" class="save-btn">Save to Gallery</button>
+            </form>
+            <form method="POST" action="{{ url_for('discard_layers') }}" style="display:inline" onsubmit="return confirm('Discard this layered composition?');">
+              <button type="submit" class="clear-btn" style="width:100%;">Discard</button>
+            </form>
+          </div>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('add_layer') }}" id="layerForm">
+          <label for="layerPrompt">{{ 'Next layer prompt' if draft_layers else 'First layer prompt' }}</label>
+          <textarea id="layerPrompt" name="prompt" rows="2"
+                    placeholder="e.g. a flock of birds silhouetted against the sky" required></textarea>
+
+          <label for="layerStyle">Style for this layer</label>
+          <select id="layerStyle" name="style">
+            {% for group_label, values in style_groups %}
+              <optgroup label="{{ group_label }}">
+                {% for value in values %}
+                  <option value="{{ value }}" {% if value == default_style %}selected{% endif %}>{{ art_styles[value][0] }}</option>
+                {% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+
+          {% if draft_layers %}
+            <div class="opacity-label">
+              <label for="layerOpacity">Opacity (how much shows through beneath)</label>
+              <span id="opacityValue">55%</span>
+            </div>
+            <input type="range" id="layerOpacity" name="opacity" min="10" max="100" value="55">
+          {% else %}
+            <input type="hidden" name="opacity" value="100">
+          {% endif %}
+
+          <button type="submit" id="addLayerBtn">{{ 'Add Layer' if draft_layers else 'Start Layered Piece' }}</button>
+        </form>
+      </div>
+
+      <div class="tab-panel" data-panel="sketch" hidden>
+        <p class="sub" style="margin:0 0 20px; text-align:left; max-width:none;">Sketch a rough layout with the pen below, describe what to make of it, and your drawing guides the generation.</p>
+
+        <div class="sketch-toolbar">
+          <label class="stroke-label">Pen size
+            <input type="range" id="strokeWidth" min="2" max="24" value="6">
+          </label>
+          <button type="button" id="clearSketchBtn">Clear canvas</button>
+        </div>
+        <canvas id="sketchCanvas" width="512" height="512"></canvas>
+
+        <form method="POST" action="{{ url_for('generate_sketch') }}" id="sketchForm">
+          <input type="hidden" name="sketch_data" id="sketchDataInput">
+
+          <label for="sketchPrompt">Describe what to make of your sketch</label>
+          <textarea id="sketchPrompt" name="prompt" rows="3"
+                    placeholder="e.g. turn this into a neon cyberpunk cityscape at night" required></textarea>
+
+          <label for="sketchStyle">Pick an art style</label>
+          <select id="sketchStyle" name="style">
+            {% for group_label, values in style_groups %}
+              <optgroup label="{{ group_label }}">
+                {% for value in values %}
+                  <option value="{{ value }}" {% if value == default_style %}selected{% endif %}>{{ art_styles[value][0] }}</option>
+                {% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+
+          <button type="submit" id="sketchBtn">Generate From Sketch</button>
+        </form>
+      </div>
+
+      {% for category, message in get_flashed_messages(with_categories=true) %}
+        <div class="error">{{ message }}</div>
+      {% endfor %}
+    </div>
+
+    {% if firebase_error %}
+      <div class="card">
+        <div class="error" style="margin-top:0;">
+          <strong>Firebase isn't set up yet:</strong> {{ firebase_error }}
+        </div>
+      </div>
+    {% endif %}
+
+    <div class="card gallery-section">
+      <div class="gallery-header">
+        <h2>The Collection ({{ gallery|length }})</h2>
+        {% if gallery %}
+          <form method="POST" action="{{ url_for('clear_gallery') }}" onsubmit="return confirm('Clear the entire gallery? This cannot be undone.');">
+            <button type="submit" class="clear-btn">Clear gallery</button>
+          </form>
+        {% endif %}
+      </div>
+
+      {% if not gallery %}
+        <div class="empty-state">The gallery walls are bare. Enter a prompt above to hang your first piece.</div>
+      {% else %}
+        <div class="gallery-grid">
+          {% for item in gallery %}
+            <div class="gallery-item">
+              <div class="frame">
+                <div class="mat">
+                  <img src="{{ item.image_url }}" alt="{{ item.prompt }}" onclick="openLightbox(this.src)">
+                </div>
+              </div>
+              <div class="placard">
+                <form method="POST" action="{{ url_for('rename_item', item_id=item.id) }}" class="title-form">
+                  <input type="text" name="title" value="{{ item.title }}" maxlength="120"
+                         class="placard-title-input" placeholder="Untitled" autocomplete="off">
+                  <button type="submit" class="rename-save">Save title</button>
+                </form>
+                <p class="placard-medium">{{ item.style_label }}</p>
+                <p class="placard-prompt" title="{{ item.prompt }}">{{ item.prompt }}</p>
+                <div class="placard-footer">
+                  <span>{{ item.created_display }}</span>
+                  <span class="item-actions">
+                    <a href="{{ item.image_url }}" download target="_blank" rel="noopener" title="Download">Download</a>
+                    <form method="POST" action="{{ url_for('delete_item', item_id=item.id) }}" style="display:inline" onsubmit="return confirm('Delete this piece?');">
+                      <button type="submit" title="Remove">Remove</button>
+                    </form>
+                  </span>
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+<script>
+  const STYLE_DESCRIPTIONS = {{ style_descriptions|tojson }};
+  const styleSelect = document.getElementById('style');
+  const stylePreview = document.getElementById('stylePreview');
+  function updateStylePreview() {
+    stylePreview.textContent = STYLE_DESCRIPTIONS[styleSelect.value] || '';
+  }
+  styleSelect.addEventListener('change', updateStylePreview);
+  updateStylePreview();
+
+  // ---- tabs ----
+  function activateTab(tab) {
+    document.querySelectorAll('.tab-btn').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.tab === tab);
+    });
+    document.querySelectorAll('.tab-panel').forEach(function (p) {
+      p.hidden = p.dataset.panel !== tab;
+    });
+    try { localStorage.setItem('aiArtStudioTab', tab); } catch (e) {}
+  }
+  document.querySelectorAll('.tab-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () { activateTab(btn.dataset.tab); });
+  });
+  (function () {
+    let savedTab = 'generate';
+    try { savedTab = localStorage.getItem('aiArtStudioTab') || 'generate'; } catch (e) {}
+    if (document.querySelector('.tab-panel[data-panel="' + savedTab + '"]')) {
+      activateTab(savedTab);
+    }
+  })();
+
+  // ---- sketch canvas ----
+  const sketchCanvas = document.getElementById('sketchCanvas');
+  if (sketchCanvas) {
+    const ctx = sketchCanvas.getContext('2d');
+    const strokeWidth = document.getElementById('strokeWidth');
+
+    function initSketch() {
+      ctx.fillStyle = '#fffdf8';
+      ctx.fillRect(0, 0, sketchCanvas.width, sketchCanvas.height);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#2a241c';
+    }
+    initSketch();
+
+    let drawing = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    function sketchPos(e) {
+      const rect = sketchCanvas.getBoundingClientRect();
+      const point = e.touches ? e.touches[0] : e;
+      return {
+        x: (point.clientX - rect.left) * (sketchCanvas.width / rect.width),
+        y: (point.clientY - rect.top) * (sketchCanvas.height / rect.height),
+      };
+    }
+    function startSketch(e) {
+      drawing = true;
+      const pos = sketchPos(e);
+      lastX = pos.x;
+      lastY = pos.y;
+      e.preventDefault();
+    }
+    function moveSketch(e) {
+      if (!drawing) return;
+      const pos = sketchPos(e);
+      ctx.lineWidth = strokeWidth.value;
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+      lastX = pos.x;
+      lastY = pos.y;
+      e.preventDefault();
+    }
+    function endSketch() { drawing = false; }
+
+    sketchCanvas.addEventListener('mousedown', startSketch);
+    sketchCanvas.addEventListener('mousemove', moveSketch);
+    window.addEventListener('mouseup', endSketch);
+    sketchCanvas.addEventListener('touchstart', startSketch, { passive: false });
+    sketchCanvas.addEventListener('touchmove', moveSketch, { passive: false });
+    sketchCanvas.addEventListener('touchend', endSketch);
+
+    document.getElementById('clearSketchBtn').addEventListener('click', initSketch);
+
+    document.getElementById('sketchForm').addEventListener('submit', function () {
+      document.getElementById('sketchDataInput').value = sketchCanvas.toDataURL('image/png');
+    });
+  }
+
+  document.querySelectorAll('.title-form').forEach(function (form) {
+    const input = form.querySelector('.placard-title-input');
+    const original = input.value;
+    input.addEventListener('input', function () {
+      form.classList.toggle('dirty', input.value !== original);
+    });
+  });
+
+  const loading = document.getElementById('loading');
+
+  function armLoadingOverlay(formId, btnId, busyText) {
+    const form = document.getElementById(formId);
+    const btn = document.getElementById(btnId);
+    if (!form || !btn) return;
+    const originalText = btn.textContent;
+    form.addEventListener('submit', function () {
+      loading.classList.add('show');
+      btn.disabled = true;
+      btn.textContent = busyText;
+    });
+    window.addEventListener('pageshow', function () {
+      loading.classList.remove('show');
+      btn.disabled = false;
+      btn.textContent = originalText;
+    });
+  }
+  armLoadingOverlay('genForm', 'genBtn', 'Generating…');
+  armLoadingOverlay('layerForm', 'addLayerBtn', 'Generating layer…');
+  armLoadingOverlay('sketchForm', 'sketchBtn', 'Generating…');
+
+  const opacitySlider = document.getElementById('layerOpacity');
+  const opacityValue = document.getElementById('opacityValue');
+  if (opacitySlider && opacityValue) {
+    opacitySlider.addEventListener('input', function () {
+      opacityValue.textContent = opacitySlider.value + '%';
+    });
+  }
+
+  const lightbox = document.getElementById('lightbox');
+  const lightboxImg = document.getElementById('lightbox-img');
+  function openLightbox(src) {
+    lightboxImg.src = src;
+    lightbox.classList.add('show');
+  }
+  lightbox.addEventListener('click', function () {
+    lightbox.classList.remove('show');
+    lightboxImg.src = '';
+  });
+</script>
+
+</body>
+</html>

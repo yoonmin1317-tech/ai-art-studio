@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.pyc
+gallery_data.json
+static/gallery/
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+.DS_Store
+venv/
+.venv/
