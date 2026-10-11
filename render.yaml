@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: ai-art-studio
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # One worker on purpose: in-progress layered drafts live in server memory.
+    # The long timeout covers slow image generations.
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 180
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DAILY_LIMIT
+        value: "20"
+      - key: FIREBASE_CREDENTIALS_PATH
+        value: /etc/secrets/serviceAccountKey.json

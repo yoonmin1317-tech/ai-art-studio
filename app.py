@@ -1,5 +1,6 @@
 import base64
 import datetime
+import hmac
 import io
 import os
 import urllib.request
@@ -8,7 +9,9 @@ import uuid
 import firebase_admin
 from dotenv import load_dotenv
 from firebase_admin import credentials, firestore
-from flask import Flask, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Flask, Response, abort, flash, redirect, render_template, request, session, url_for,
+)
 from openai import OpenAI
 from PIL import Image
 
@@ -16,12 +19,31 @@ load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", os.urandom(24))
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    # Render sets RENDER=true and serves over https; locally we use plain http.
+    SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")),
+)
+
+# When set, every page requires this password (see the login gate below).
+# Leave it unset for local development.
+APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
+
+# Max successful generations per day across the whole site (protects your
+# OpenAI bill). 0 disables the cap.
+DAILY_LIMIT = int(os.environ.get("DAILY_LIMIT", "20"))
 
 GALLERY_COLLECTION = "gallery"
+IMAGES_COLLECTION = "gallery_images"  # compressed image bytes, one doc per piece
+USAGE_COLLECTION = "usage"  # one doc per day with a generation counter
 
-# Generated images are saved here on disk; only their metadata (prompt,
-# style, filename, timestamp) lives in Firestore -- Firebase Storage needs
-# a paid Blaze plan, which this app avoids requiring.
+# Firestore documents are capped at 1 MiB, so images are stored as WebP and
+# shrunk until they fit under this size.
+MAX_IMAGE_BYTES = 850_000
+
+# Pieces made before images moved into Firestore live here as local PNGs
+# (see migrate_local_gallery_to_firebase.py).
 GALLERY_DIR = os.path.join(app.root_path, "static", "gallery")
 os.makedirs(GALLERY_DIR, exist_ok=True)
 
@@ -185,6 +207,97 @@ def get_db():
     return firestore.client()
 
 
+def compress_image(png_bytes: bytes) -> bytes:
+    """Re-encode as WebP, lowering quality (then size) until it fits in Firestore."""
+    img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
+    for scale in (1.0, 0.85, 0.7):
+        work = img if scale == 1.0 else img.resize(
+            (int(img.width * scale), int(img.height * scale)), Image.LANCZOS
+        )
+        for quality in (90, 82, 74, 66):
+            buf = io.BytesIO()
+            work.save(buf, format="WEBP", quality=quality, method=4)
+            if buf.tell() <= MAX_IMAGE_BYTES:
+                return buf.getvalue()
+    raise RuntimeError("Could not compress the image small enough to store.")
+
+
+def save_piece(image_bytes: bytes, title: str, prompt: str, style: str, style_label: str) -> None:
+    """Store a finished piece: image bytes in one doc, metadata in another."""
+    db = get_db()
+    data = compress_image(image_bytes)
+    doc_ref = db.collection(GALLERY_COLLECTION).document()
+    db.collection(IMAGES_COLLECTION).document(doc_ref.id).set({"data": data})
+    doc_ref.set({
+        "title": title,
+        "prompt": prompt,
+        "style": style,
+        "style_label": style_label,
+        "created": firestore.SERVER_TIMESTAMP,
+        "created_display": datetime.datetime.now().strftime("%b %d, %Y %I:%M %p"),
+    })
+
+
+def _usage_ref():
+    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    return get_db().collection(USAGE_COLLECTION).document(today)
+
+
+def daily_limit_reached() -> bool:
+    if DAILY_LIMIT <= 0:
+        return False
+    snap = _usage_ref().get()
+    return (snap.to_dict() or {}).get("count", 0) >= DAILY_LIMIT
+
+
+def record_generation() -> None:
+    if DAILY_LIMIT > 0:
+        _usage_ref().set({"count": firestore.Increment(1)}, merge=True)
+
+
+def check_generation_allowed():
+    """Return a redirect response if generating isn't allowed right now, else None."""
+    try:
+        if daily_limit_reached():
+            flash(
+                f"The daily limit of {DAILY_LIMIT} generations has been reached. "
+                "Please try again tomorrow (resets at midnight UTC).",
+                "error",
+            )
+            return redirect(url_for("index"))
+    except Exception as exc:  # noqa: BLE001
+        flash(f"Could not check the daily usage limit: {exc}", "error")
+        return redirect(url_for("index"))
+    return None
+
+
+@app.before_request
+def require_login():
+    if not APP_PASSWORD:
+        return None
+    if request.endpoint in ("login", "static") or session.get("authed"):
+        return None
+    return redirect(url_for("login"))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    error = None
+    if request.method == "POST":
+        attempt = request.form.get("password", "")
+        if hmac.compare_digest(attempt.encode(), APP_PASSWORD.encode()):
+            session["authed"] = True
+            return redirect(url_for("index"))
+        error = "That password isn't right."
+    return render_template("login.html", error=error)
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.pop("authed", None)
+    return redirect(url_for("login"))
+
+
 # Appended to every prompt to fight the glossy "obviously AI" look.
 ANTI_AI_LOOK = (
     "Avoid a polished, glossy, digitally rendered look. No airbrushed plastic "
@@ -283,10 +396,22 @@ def load_gallery() -> list:
         data["id"] = doc.id
         data.setdefault("title", data.get("prompt", "Untitled"))
         filename = data.get("filename")
-        if filename:
+        if filename:  # legacy piece still stored as a local file
             data["image_url"] = url_for("static", filename=f"gallery/{filename}")
+        else:
+            data["image_url"] = url_for("serve_image", item_id=doc.id)
         items.append(data)
     return items
+
+
+@app.route("/image/<item_id>")
+def serve_image(item_id):
+    snap = get_db().collection(IMAGES_COLLECTION).document(item_id).get()
+    if not snap.exists:
+        abort(404)
+    resp = Response(snap.to_dict()["data"], mimetype="image/webp")
+    resp.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+    return resp
 
 
 def compose_layers(layers: list) -> bytes:
@@ -351,6 +476,7 @@ def index():
         default_style=DEFAULT_STYLE,
         draft_layers=draft_layers,
         draft_preview=draft_preview,
+        auth_enabled=bool(APP_PASSWORD),
     )
 
 
@@ -365,26 +491,19 @@ def generate():
         flash("Please enter a prompt.", "error")
         return redirect(url_for("index"))
 
+    blocked = check_generation_allowed()
+    if blocked:
+        return blocked
+
     try:
         image_bytes = generate_image(prompt, style)
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not generate image: {exc}", "error")
         return redirect(url_for("index"))
 
-    filename = f"{uuid.uuid4().hex}.png"
-    with open(os.path.join(GALLERY_DIR, filename), "wb") as f:
-        f.write(image_bytes)
-
     try:
-        get_db().collection(GALLERY_COLLECTION).add({
-            "title": prompt,
-            "prompt": prompt,
-            "style": style,
-            "style_label": ART_STYLES[style][0],
-            "filename": filename,
-            "created": firestore.SERVER_TIMESTAMP,
-            "created_display": datetime.datetime.now().strftime("%b %d, %Y %I:%M %p"),
-        })
+        record_generation()
+        save_piece(image_bytes, prompt, prompt, style, ART_STYLES[style][0])
     except Exception as exc:  # noqa: BLE001
         flash(f"Generated the image but could not save it to Firebase: {exc}", "error")
 
@@ -413,26 +532,21 @@ def generate_sketch():
         flash("Could not read the sketch. Try again.", "error")
         return redirect(url_for("index"))
 
+    blocked = check_generation_allowed()
+    if blocked:
+        return blocked
+
     try:
         image_bytes = generate_image_from_sketch(prompt, style, sketch_bytes)
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not generate image from sketch: {exc}", "error")
         return redirect(url_for("index"))
 
-    filename = f"{uuid.uuid4().hex}.png"
-    with open(os.path.join(GALLERY_DIR, filename), "wb") as f:
-        f.write(image_bytes)
-
     try:
-        get_db().collection(GALLERY_COLLECTION).add({
-            "title": prompt,
-            "prompt": prompt,
-            "style": style,
-            "style_label": f"{ART_STYLES[style][0]} (from sketch)",
-            "filename": filename,
-            "created": firestore.SERVER_TIMESTAMP,
-            "created_display": datetime.datetime.now().strftime("%b %d, %Y %I:%M %p"),
-        })
+        record_generation()
+        save_piece(
+            image_bytes, prompt, prompt, style, f"{ART_STYLES[style][0]} (from sketch)"
+        )
     except Exception as exc:  # noqa: BLE001
         flash(f"Generated the image but could not save it to Firebase: {exc}", "error")
 
@@ -455,11 +569,20 @@ def add_layer():
         flash("Please enter a prompt for the layer.", "error")
         return redirect(url_for("index"))
 
+    blocked = check_generation_allowed()
+    if blocked:
+        return blocked
+
     try:
         image_bytes = generate_image(prompt, style)
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not generate layer: {exc}", "error")
         return redirect(url_for("index"))
+
+    try:
+        record_generation()
+    except Exception as exc:  # noqa: BLE001
+        flash(f"Could not record usage: {exc}", "error")
 
     draft_id = get_or_create_draft_id()
     LAYER_DRAFTS[draft_id].append({
@@ -481,20 +604,11 @@ def save_layers():
     composite_bytes = compose_layers(layers)
     combined_prompt = " + ".join(layer["prompt"] for layer in layers)
 
-    filename = f"{uuid.uuid4().hex}.png"
-    with open(os.path.join(GALLERY_DIR, filename), "wb") as f:
-        f.write(composite_bytes)
-
     try:
-        get_db().collection(GALLERY_COLLECTION).add({
-            "title": combined_prompt,
-            "prompt": combined_prompt,
-            "style": "layered",
-            "style_label": f"Layered composition ({len(layers)} layers)",
-            "filename": filename,
-            "created": firestore.SERVER_TIMESTAMP,
-            "created_display": datetime.datetime.now().strftime("%b %d, %Y %I:%M %p"),
-        })
+        save_piece(
+            composite_bytes, combined_prompt, combined_prompt, "layered",
+            f"Layered composition ({len(layers)} layers)",
+        )
         LAYER_DRAFTS.pop(session.pop("draft_id", None), None)
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not save the layered piece: {exc}", "error")
@@ -531,6 +645,7 @@ def delete_item(item_id):
                     os.remove(os.path.join(GALLERY_DIR, filename))
                 except OSError:
                     pass
+            db.collection(IMAGES_COLLECTION).document(item_id).delete()
             doc_ref.delete()
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not delete item: {exc}", "error")
@@ -548,6 +663,7 @@ def clear_gallery():
                     os.remove(os.path.join(GALLERY_DIR, filename))
                 except OSError:
                     pass
+            db.collection(IMAGES_COLLECTION).document(doc.id).delete()
             doc.reference.delete()
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not clear gallery: {exc}", "error")

@@ -423,6 +423,11 @@
   <div id="lightbox"><img id="lightbox-img" src="" alt=""></div>
 
   <div class="wrap">
+    {% if auth_enabled %}
+      <form method="POST" action="{{ url_for('logout') }}" style="text-align:right; margin-bottom:8px;">
+        <button type="submit" class="clear-btn">Leave gallery</button>
+      </form>
+    {% endif %}
     <div class="gallery-heading">
       <p class="eyebrow">Now Exhibiting</p>
       <h1>AI Art Studio</h1>

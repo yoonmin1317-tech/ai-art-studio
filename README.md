@@ -1,8 +1,8 @@
 # AI Art Studio
 
-A one-page Flask app: type a prompt, pick an art style, and it generates an AI image with the OpenAI API. Images are saved to disk and the gallery's metadata (prompt, style, timestamp) lives in Firestore.
+A Flask app: type a prompt, pick an art style, and it generates an AI image with the OpenAI API. Three modes: single piece, layered canvas, and sketch + prompt. Everything is saved to a museum-style gallery stored in Firebase Firestore.
 
-## Setup
+## Run it locally
 
 1. Install dependencies:
 
@@ -10,26 +10,23 @@ A one-page Flask app: type a prompt, pick an art style, and it generates an AI i
 pip install -r requirements.txt
 ```
 
-2. Open the `.env` file and replace the placeholder with your real OpenAI API key:
+2. Create a `.env` file next to `app.py`:
 
 ```
 OPENAI_API_KEY=sk-your-real-key-here
+FIREBASE_CREDENTIALS_PATH=serviceAccountKey.json
 ```
 
-Get a key at https://platform.openai.com/api-keys
+Get an OpenAI key at https://platform.openai.com/api-keys
 
-3. Set up Firebase (used for the gallery's metadata):
+3. Set up Firebase (the gallery lives here):
 
-   - Go to the [Firebase Console](https://console.firebase.google.com), create a project (or use an existing one).
-   - Enable **Firestore Database** for the project: **Build > Firestore Database > Create database**, choose **Standard/Native mode**, pick a location.
+   - In the [Firebase Console](https://console.firebase.google.com), create a project and enable **Firestore Database** (**Build > Firestore Database > Create database**, Standard/Native mode).
+   - Go to **Project settings > Service accounts > Generate new private key**, and save the downloaded JSON in this folder as `serviceAccountKey.json`.
 
-     (Firebase *Storage* also exists but now requires the paid Blaze plan, so this app skips it and saves images to local disk instead.)
-   - Go to **Project settings > Service accounts > Generate new private key**. This downloads a JSON file.
-   - Move that file into this project folder and rename it to `serviceAccountKey.json` (or keep its name and set `FIREBASE_CREDENTIALS_PATH` in `.env` to match).
+   (Firebase *Storage* needs the paid Blaze plan, so this app stores images in Firestore instead.)
 
-   `serviceAccountKey.json` is a secret — it's already covered by `.gitignore`, never commit it.
-
-4. Run the app:
+4. Run:
 
 ```bash
 python app.py
@@ -37,11 +34,9 @@ python app.py
 
 Open http://127.0.0.1:5000
 
-If Firebase isn't configured yet, the page still loads (with an empty gallery) and shows exactly what's missing.
-
 ### Migrating older local images
 
-If you generated art before this app added Firestore, your images are sitting in `static/gallery/` with metadata in `gallery_data.json`. After completing the Firebase setup above, run this once to register them in Firestore (no re-upload needed, the files already live in the right place):
+If you made pieces before images moved into Firestore, run this once. It's safe to re-run, and your local files stay as a backup:
 
 ```bash
 python migrate_local_gallery_to_firebase.py
@@ -49,23 +44,43 @@ python migrate_local_gallery_to_firebase.py
 
 ## How the gallery is stored
 
-- Each generated image is saved to `static/gallery/<id>.png` on disk.
-- Its prompt, style, filename, and timestamp are recorded as a document in the **Firestore** `gallery` collection.
-- The page reads the gallery from Firestore on every load and serves images as local static files, so the gallery persists across restarts (but stays local to this machine, since the images themselves aren't in the cloud).
-- The ✕ button deletes a single piece (Firestore doc + local file); "Clear gallery" wipes everything.
+- Each piece's **metadata** (title, prompt, style, date) is a document in the Firestore `gallery` collection.
+- Its **image** is stored as a compressed WebP (kept under Firestore's 1 MiB document limit) in the `gallery_images` collection, and served at `/image/<id>`.
+- A `usage` collection holds one counter per day, used for the daily generation cap.
+
+## Deploying to Render
+
+The site is a Flask app, so it can run on any host. These steps use [Render](https://render.com), which deploys straight from GitHub. `render.yaml` already describes the service.
+
+**Protect your OpenAI bill.** Every generation spends your credits, so a deployed site needs both settings below:
+- `APP_PASSWORD`: visitors must enter it before they can see anything. If you leave it unset, the site is open to everyone.
+- `DAILY_LIMIT`: the most successful generations per day across the whole site (default 20, `0` turns the cap off).
+
+Steps:
+
+1. Push this repo to GitHub.
+2. On Render: **New > Blueprint**, connect the GitHub repo, and apply `render.yaml`.
+3. When asked, set the secret values:
+   - `OPENAI_API_KEY`: your OpenAI key.
+   - `APP_PASSWORD`: a long password to share with the people you want to let in.
+4. Open the new service's **Environment > Secret Files** and add a file named `serviceAccountKey.json`. Paste in the full contents of your Firebase service account key.
+5. Deploy. Render gives you a public `https://...onrender.com` link.
+
+Notes:
+- The free plan sleeps when idle, so the first visit after a quiet period takes about 30 to 60 seconds.
+- Layered-canvas drafts live in server memory and reset whenever the service restarts. Saved pieces are unaffected.
+- The service runs a single worker on purpose, because of those in-memory drafts.
 
 ## Files
 
 ```
 app.py
-migrate_local_gallery_to_firebase.py   <- one-time helper, see above
-.env                                    <- your API key + Firebase path go here
-serviceAccountKey.json                  <- your Firebase service account key (add this yourself)
-.gitignore
+templates/index.html, login.html
+render.yaml                             <- Render deployment config
+migrate_local_gallery_to_firebase.py    <- one-time helper, see above
+.env                                    <- local secrets (never committed)
+serviceAccountKey.json                  <- Firebase key (never committed)
 requirements.txt
-static/gallery/                         <- generated: saved PNGs
-templates/
-  index.html
 ```
 
 Never commit `.env` or `serviceAccountKey.json`, or share their contents publicly.

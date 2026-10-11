@@ -1,69 +1,47 @@
 """
-One-time helper: registers gallery items generated before the Firestore
-switch (from static/gallery/ + gallery_data.json) as Firestore documents,
-so they show up in the gallery again. The image files already live in
-static/gallery/, right where the app expects them -- nothing to upload.
+One-time helper: moves gallery images that still live as local files
+(static/gallery/<filename>.png) into Firestore, so the deployed site can
+show them. Local files are left in place as a backup.
 
-Run once, after setting up Firebase (see README.md):
+Safe to re-run: pieces already migrated are skipped.
 
     python migrate_local_gallery_to_firebase.py
 """
-import json
 import os
 
 from dotenv import load_dotenv
 from firebase_admin import firestore
 
-from app import ART_STYLES, GALLERY_COLLECTION, GALLERY_DIR, get_db
-
 load_dotenv()
 
-LOCAL_DATA_PATH = "gallery_data.json"
+from app import GALLERY_COLLECTION, GALLERY_DIR, IMAGES_COLLECTION, compress_image, get_db  # noqa: E402
 
 
 def main():
-    if not os.path.exists(LOCAL_DATA_PATH):
-        print(f"No {LOCAL_DATA_PATH} found -- nothing to migrate.")
-        return
-
-    with open(LOCAL_DATA_PATH, "r") as f:
-        items = json.load(f)
-
-    if not items:
-        print("Local gallery is empty -- nothing to migrate.")
-        return
-
     db = get_db()
-    migrated = 0
+    migrated = skipped = 0
 
-    for item in items:
-        filename = item.get("filename")
-        if not filename or not os.path.exists(os.path.join(GALLERY_DIR, filename)):
-            print(f"Skipping {filename!r} -- file not found in static/gallery/.")
+    for doc in db.collection(GALLERY_COLLECTION).stream():
+        data = doc.to_dict()
+        filename = data.get("filename")
+        if not filename:
+            continue  # already stored in Firestore
+
+        path = os.path.join(GALLERY_DIR, filename)
+        if not os.path.exists(path):
+            print(f"Skipping {data.get('title', doc.id)!r}: {filename} not found locally.")
+            skipped += 1
             continue
 
-        style = item.get("style", "realistic")
-        style_label = ART_STYLES.get(style, ("Realistic (photo)", ""))[0]
+        with open(path, "rb") as f:
+            image = compress_image(f.read())
 
-        db.collection(GALLERY_COLLECTION).add({
-            "title": item.get("prompt", ""),
-            "prompt": item.get("prompt", ""),
-            "style": style,
-            "style_label": style_label,
-            "filename": filename,
-            # Real server timestamp (so sorting alongside new items works);
-            # the original date is kept as text for display only.
-            "created": firestore.SERVER_TIMESTAMP,
-            "created_display": item.get("created", ""),
-        })
+        db.collection(IMAGES_COLLECTION).document(doc.id).set({"data": image})
+        doc.reference.update({"filename": firestore.DELETE_FIELD})
         migrated += 1
-        print(f"Migrated: {item.get('prompt', '')[:60]!r}")
+        print(f"Migrated {data.get('title', doc.id)[:60]!r} ({len(image) // 1024} KB)")
 
-    print(f"\nDone. Migrated {migrated}/{len(items)} item(s).")
-    print(
-        "Note: migrated items are timestamped as of right now (for sorting), "
-        "but still display their original creation date."
-    )
+    print(f"\nDone. Migrated {migrated}, skipped {skipped}.")
 
 
 if __name__ == "__main__":
