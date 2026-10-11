@@ -69,3 +69,11 @@ templates/
 ```
 
 Never commit `.env` or `serviceAccountKey.json`, or share their contents publicly.
+
+## Version control
+
+This project is tracked with Git. Save a restore point with:
+
+```bash
+git add -A && git commit -m "describe your change"
+```
