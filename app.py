@@ -1,5 +1,6 @@
 import base64
 import datetime
+import hashlib
 import hmac
 import io
 import os
@@ -395,6 +396,11 @@ def load_gallery() -> list:
         data = doc.to_dict()
         data["id"] = doc.id
         data.setdefault("title", data.get("prompt", "Untitled"))
+        # Stable per piece (derived from its id) so a piece keeps the same
+        # frame and size as new work is added to the wall.
+        h = int(hashlib.md5(doc.id.encode()).hexdigest(), 16)
+        data["frame"] = ("black", "thin", "white", "canvas")[h % 4]
+        data["size"] = ("s", "m", "m", "l")[(h // 4) % 4]
         filename = data.get("filename")
         if filename:  # legacy piece still stored as a local file
             data["image_url"] = url_for("static", filename=f"gallery/{filename}")

@@ -6,47 +6,31 @@
 <title>AI Art Studio · Entrance</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --wall: #e7e0cf; --wall-edge: #d6cbae; --plinth: #faf6ec;
-    --ink: #2a241c; --ink-soft: #776b57; --accent: #7c2431;
-    --accent-hover: #5e1a24; --gold: #a9803f; --danger: #8c2a2a; --danger-bg: #f7e9e6;
-  }
+  :root { --wall: #f4f4f1; --ink: #151515; --ink-soft: #6d6d68; --line: #dcdcd7; --danger: #a12d2d; --danger-bg: #fbeeee; }
   * { box-sizing: border-box; }
   body {
-    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-    font-family: 'EB Garamond', Georgia, serif; color: var(--ink); padding: 24px;
-    background: radial-gradient(ellipse at 50% -10%, #f3eee0 0%, var(--wall) 45%, var(--wall-edge) 100%);
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+    font-family: 'Inter', -apple-system, Arial, sans-serif; color: var(--ink); background: var(--wall);
+    -webkit-font-smoothing: antialiased;
   }
-  .card {
-    width: 100%; max-width: 400px; background: var(--plinth); padding: 40px 34px; text-align: center;
-    border: 1px solid rgba(176,137,79,.18); border-radius: 3px;
-    box-shadow: 0 18px 40px rgba(30,22,12,.16), 0 1px 3px rgba(30,22,12,.1);
-  }
-  .eyebrow { margin: 0 0 10px; font-size: .8rem; letter-spacing: .28em; text-transform: uppercase; color: var(--gold); }
-  h1 { margin: 0 0 12px; font-family: 'Playfair Display', serif; font-weight: 800; font-size: 2rem; }
-  .rule { width: 90px; height: 1px; margin: 0 auto 16px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
-  p.sub { margin: 0 0 24px; color: var(--ink-soft); font-style: italic; }
-  label { display: block; text-align: left; font-weight: 600; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 8px; }
-  input {
-    width: 100%; padding: 12px 14px; border: 1px solid #cdbf9e; background: #fffdf8; border-radius: 2px;
-    font-size: 1.05rem; font-family: inherit; color: var(--ink); margin-bottom: 18px;
-  }
-  input:focus { outline: none; border-color: var(--accent); }
-  button {
-    width: 100%; padding: 13px; border: none; border-radius: 2px; background: var(--accent); color: #fdf6ec;
-    font-family: inherit; font-size: .95rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; cursor: pointer;
-  }
-  button:hover { background: var(--accent-hover); }
-  .error { margin-bottom: 18px; padding: 12px 14px; background: var(--danger-bg); border: 1px solid rgba(140,42,42,.25); color: var(--danger); font-size: .9rem; }
+  .card { width: 100%; max-width: 380px; background: #fff; border: 1px solid var(--line); padding: 44px 36px; text-align: center; }
+  .eyebrow { margin: 0 0 14px; font-size: .66rem; font-weight: 500; letter-spacing: .36em; text-transform: uppercase; color: var(--ink-soft); }
+  h1 { margin: 0 0 14px; font-weight: 300; font-size: 1.6rem; letter-spacing: .14em; text-transform: uppercase; }
+  p.sub { margin: 0 0 30px; color: var(--ink-soft); font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-size: 1.15rem; }
+  label { display: block; text-align: left; font-weight: 500; font-size: .66rem; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 8px; }
+  input { width: 100%; padding: 12px 14px; border: 1px solid var(--line); background: #fff; border-radius: 0; font-size: .95rem; font-family: inherit; color: var(--ink); margin-bottom: 20px; }
+  input:focus { outline: none; border-color: var(--ink); }
+  button { width: 100%; padding: 14px; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: #fff; font-family: inherit; font-size: .7rem; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; cursor: pointer; }
+  button:hover { background: #3a3a3a; border-color: #3a3a3a; }
+  .error { margin-bottom: 20px; padding: 12px 14px; background: var(--danger-bg); border: 1px solid rgba(161,45,45,.25); color: var(--danger); font-size: .85rem; }
 </style>
 </head>
 <body>
   <div class="card">
     <p class="eyebrow">Private Viewing</p>
     <h1>AI Art Studio</h1>
-    <div class="rule"></div>
     <p class="sub">Please enter the password to step inside.</p>
     {% if error %}<div class="error">{{ error }}</div>{% endif %}
     <form method="POST" action="{{ url_for('login') }}">
