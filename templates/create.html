@@ -1,102 +1,72 @@
 {% extends "base.html" %}
 {% block title %}The Atelier · AI Art Studio{% endblock %}
-{% block body_class %}theme-atelier{% endblock %}
 
 {% block head %}
 <style>
-  body.theme-atelier {
-    --bg: #100f0e; --panel: #181715; --ink: #f2ede3; --soft: #a39c8d; --line: #34312c;
-    --accent: #c9a45c; --accent-ink: #14110c; --danger: #f0a8a0; --danger-bg: rgba(160,50,40,.18);
-    --veil: rgba(16,15,14,.95); --zoom-mat: #f2ede3; --zoom-line: #c9a45c;
-    background:
-      radial-gradient(ellipse 70% 50% at 50% -5%, rgba(201,164,92,.18), transparent 70%),
-      var(--bg);
-  }
-  body.theme-atelier .topnav .brand,
-  body.theme-atelier .navlinks a.on { color: var(--ink); }
-  body.theme-atelier .navlinks a.on { border-bottom-color: var(--accent); }
-
-  .stage { max-width: 760px; margin: 0 auto; padding: 70px 28px 120px; }
-  .kicker {
-    margin: 0 0 22px; text-align: center; color: var(--accent);
-    font-size: .7rem; font-weight: 500; letter-spacing: .4em; text-transform: uppercase;
-  }
-  h1 {
-    margin: 0 0 18px; text-align: center; font-family: var(--font-display); font-weight: 500;
-    font-size: clamp(2.6rem, 7vw, 4.6rem); line-height: 1.02; letter-spacing: -.01em;
-  }
-  h1 em { color: var(--accent); font-weight: 500; }
-  .lede { margin: 0 auto 64px; max-width: 460px; text-align: center; color: var(--soft); line-height: 1.7; font-weight: 300; }
-
-  label {
-    display: block; margin-bottom: 12px; color: var(--soft);
-    font-size: .66rem; font-weight: 500; letter-spacing: .26em; text-transform: uppercase;
-  }
-  textarea, select {
-    width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent;
-    color: var(--ink); font-family: var(--font-display); font-size: 1.7rem; line-height: 1.3;
-    padding: 6px 0 14px; margin-bottom: 44px; resize: none; transition: border-color .25s;
-  }
-  textarea.small { font-family: var(--font-body); font-size: 1rem; font-weight: 300; line-height: 1.6; }
-  textarea::placeholder { color: #5d584e; font-style: italic; }
-  textarea:focus, select:focus { outline: none; border-bottom-color: var(--accent); }
-  select {
-    appearance: none; font-size: 1.35rem; cursor: pointer;
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='9'><path d='M1 1l6 6 6-6' stroke='%23c9a45c' stroke-width='1.5' fill='none'/></svg>");
-    background-repeat: no-repeat; background-position: right 4px center;
-  }
-  select option, select optgroup { background: #181715; color: #f2ede3; font-family: var(--font-body); font-size: .95rem; }
-  .style-preview {
-    margin: -26px 0 44px; color: var(--soft); font-size: .84rem; line-height: 1.7; font-weight: 300;
-    border-left: 1px solid var(--accent); padding-left: 16px;
-  }
-  .go {
-    width: 100%; padding: 20px; background: transparent; color: var(--accent); border: 1px solid var(--accent);
-    font-family: var(--font-body); font-size: .72rem; font-weight: 500; letter-spacing: .34em; text-transform: uppercase;
-    cursor: pointer; transition: background .3s, color .3s;
-  }
-  .go:hover { background: var(--accent); color: var(--accent-ink); }
-  .go:disabled { opacity: .5; cursor: not-allowed; }
-  .after { margin-top: 30px; text-align: center; color: var(--soft); font-size: .8rem; }
-  .after a { color: var(--ink); }
+  .studio { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(30px, 6vw, 90px); padding: clamp(36px, 5vw, 70px) var(--pad) 0; align-items: start; }
+  .side { position: sticky; top: 110px; }
+  .side h1 { font-size: clamp(3rem, 7vw, 6rem); margin: 16px 0 24px; }
+  .side p.lede { max-width: 380px; color: #3d3a34; }
+  .side .hint { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--hair); font-size: 13px; color: var(--mute); max-width: 380px; }
+  .step { display: grid; grid-template-columns: 56px minmax(0, 1fr); padding: 26px 0 8px; border-top: 1px solid var(--ink); }
+  .step:first-of-type { border-top: 0; padding-top: 0; }
+  .step .n { font-family: var(--serif); font-size: 1.8rem; line-height: 1; color: var(--accent); }
+  .go { margin-top: 18px; }
+  @media (max-width: 860px) { .studio { grid-template-columns: 1fr; } .side { position: static; } .step { grid-template-columns: 38px 1fr; } }
 </style>
 {% endblock %}
 
 {% block content %}
-<main class="stage">
-  <p class="kicker">The Atelier</p>
-  <h1>What shall we <em>create?</em></h1>
-  <p class="lede">Describe a scene, choose a style, and a single finished piece will be hung in the collection.</p>
-
-  {% include "_flashes.html" %}
+<section class="studio">
+  <aside class="side">
+    <p class="eyebrow">Room 01 — The Atelier</p>
+    <h1 class="display">What would you like <em>to see?</em></h1>
+    <p class="lede">Describe it in your own words. Choose a style. A finished work is made and hung in the collection under your name.</p>
+    <p class="hint">Tip: describe things instead of naming famous characters or real people. Those requests are often declined.</p>
+  </aside>
 
   <form method="POST" action="{{ url_for('generate') }}" id="genForm">
-    <label for="prompt">Your idea</label>
-    <textarea id="prompt" name="prompt" rows="2" placeholder="a lighthouse on a stormy cliff at dusk" required></textarea>
+    {% include "_flashes.html" %}
 
-    <label for="description">About this piece <span style="opacity:.6;letter-spacing:.1em;">(optional)</span></label>
-    <textarea id="description" name="description" class="small" rows="2" maxlength="600"
-              placeholder="A few words for the label on the wall"></textarea>
+    <div class="step">
+      <span class="n">01</span>
+      <div>
+        <label class="label" for="prompt">Your idea</label>
+        <textarea class="textarea big" id="prompt" name="prompt" rows="3" placeholder="A lighthouse on a stormy cliff at dusk" required></textarea>
+      </div>
+    </div>
 
-    <label for="style">Style</label>
-    <select id="style" name="style">{% include "_style_options.html" %}</select>
-    <p class="style-preview" id="stylePreview"></p>
+    <div class="step">
+      <span class="n">02</span>
+      <div>
+        <label class="label">Style</label>
+        {% include "_style_chips.html" %}
+        <p class="style-note" id="stylePreview"></p>
+      </div>
+    </div>
 
-    <button type="submit" class="go" id="genBtn">Generate art</button>
+    <div class="step">
+      <span class="n">03</span>
+      <div>
+        <label class="label" for="description">A note for the wall label <small>(optional)</small></label>
+        <textarea class="textarea" id="description" name="description" rows="2" maxlength="600" placeholder="A few words about the piece"></textarea>
+        <button type="submit" class="btn accent go" id="genBtn">Make the work →</button>
+      </div>
+    </div>
   </form>
-
-  <p class="after">Finished pieces appear in the <a href="{{ url_for('index') }}">gallery</a>.</p>
-</main>
+</section>
 {% endblock %}
 
 {% block scripts %}
 <script>
   const STYLE_DESCRIPTIONS = {{ style_descriptions|tojson }};
-  const styleSelect = document.getElementById('style');
   const stylePreview = document.getElementById('stylePreview');
-  function updateStylePreview() { stylePreview.textContent = STYLE_DESCRIPTIONS[styleSelect.value] || ''; }
-  styleSelect.addEventListener('change', updateStylePreview);
+  function updateStylePreview() {
+    const checked = document.querySelector('input[name="style"]:checked');
+    stylePreview.textContent = checked ? (STYLE_DESCRIPTIONS[checked.value] || '') : '';
+  }
+  document.querySelectorAll('input[name="style"]').forEach(function (r) { r.addEventListener('change', updateStylePreview); });
   updateStylePreview();
-  armLoadingOverlay('genForm', 'genBtn', 'Generating…');
+  armLoadingOverlay('genForm', 'genBtn', 'Making…');
 </script>
 {% endblock %}

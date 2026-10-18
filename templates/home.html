@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}AI Art Studio · An open gallery{% endblock %}
+
+{% block head %}
+<style>
+  .poster { padding: clamp(36px, 6vw, 80px) var(--pad) 0; }
+  .poster-top { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: clamp(28px, 5vw, 64px); }
+  .poster h1 { font-size: clamp(3.6rem, 12.5vw, 11.5rem); }
+  .poster h1 span { display: block; }
+  .poster h1 span + span { margin-left: clamp(0px, 9vw, 150px); font-style: italic; }
+  .poster-meta { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 30px; align-items: end; margin-top: clamp(30px, 5vw, 70px); padding: 24px 0 0; border-top: 1px solid var(--ink); }
+  .poster-meta .num { font-family: var(--sans); font-weight: 300; font-size: clamp(2.4rem, 4.4vw, 3.8rem); line-height: 1; letter-spacing: -.04em; display: block; margin-bottom: 6px; }
+
+  .band { padding: clamp(70px, 9vw, 130px) var(--pad) 0; }
+  .band-head { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--ink); margin-bottom: clamp(50px, 7vw, 90px); }
+  .band-head h2 { font-size: clamp(2rem, 4vw, 3.2rem); }
+  .hang { padding: 0 0 20px; }
+  .hang .wall { gap: 90px 76px; }
+  .nothing { text-align: center; padding: 70px 0; }
+
+  .rooms { border-top: 1px solid var(--ink); }
+  .room { display: grid; grid-template-columns: 70px minmax(0, 1.2fr) minmax(0, 1fr) 60px; gap: 24px; align-items: center; padding: 30px 14px; border-bottom: 1px solid var(--ink); text-decoration: none; transition: background .3s, color .3s, padding .3s; }
+  .room:hover { background: var(--ink); color: var(--paper); padding-left: 30px; padding-right: 30px; }
+  .room .n { font-size: 11px; letter-spacing: .2em; color: var(--mute); }
+  .room:hover .n { color: #aaa49a; }
+  .room h3 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: clamp(2rem, 4.4vw, 3.6rem); letter-spacing: -.02em; line-height: 1; }
+  .room p { margin: 0; color: var(--mute); max-width: 360px; }
+  .room:hover p { color: #cfc9bd; }
+  .room .go { font-size: 1.8rem; text-align: right; transition: transform .3s; }
+  .room:hover .go { transform: translateX(8px); }
+
+  .join { padding: clamp(80px, 11vw, 150px) var(--pad) 0; display: grid; grid-template-columns: 1.5fr 1fr; gap: 50px; align-items: end; }
+  .join h2 { font-size: clamp(2.8rem, 8vw, 7rem); }
+  .join p { margin: 0 0 24px; max-width: 360px; color: var(--mute); }
+
+  @media (max-width: 860px) {
+    .poster-meta { grid-template-columns: 1fr 1fr; }
+    .room { grid-template-columns: 40px 1fr 30px; }
+    .room p { display: none; }
+    .join { grid-template-columns: 1fr; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="poster">
+  <div class="poster-top">
+    <p class="eyebrow">Exhibition No. 01 — On now</p>
+    <p class="eyebrow">Free admission · Open daily</p>
+  </div>
+  <h1 class="display"><span>Made by machine,</span><span>shaped by <em>hand.</em></span></h1>
+  <div class="poster-meta">
+    <p class="lede">A gallery you can walk into and add to. Describe an idea, sketch it, or stack images into layers, and it is hung on the wall with your name beside it.</p>
+    <div><span class="num">{{ works }}</span><span class="eyebrow">Works on view</span></div>
+    <div><span class="num">{{ artists }}</span><span class="eyebrow">Artists exhibiting</span></div>
+    <a class="btn" href="{{ url_for('index') }}">Enter the collection</a>
+  </div>
+</section>
+
+<section class="band">
+  <div class="band-head">
+    <h2 class="display">Recently hung</h2>
+    <a class="alink" href="{{ url_for('index') }}">See all works →</a>
+  </div>
+  {% if latest %}
+    <div class="hang">
+      <div class="wall">
+        {% for item in latest %}
+          <figure class="piece size-{{ item.size }} frame-{{ item.frame }}"
+                  data-medium="{{ item.style_label }}" data-date="{{ item.created_display }}"
+                  data-prompt="{{ item.prompt }}" data-creator="{{ item.creator or '' }}"
+                  data-description="{{ item.description }}" data-title="{{ item.title }}">
+            <div class="frame" onclick="openZoom(this.querySelector('img'))">
+              <div class="mat"><img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy"></div>
+            </div>
+            <figcaption class="tomb">
+              <div class="tomb-top"><span>No. {{ '%03d'|format(item.no) }}</span><span>{{ item.year }}</span></div>
+              <p class="artist">{{ item.creator or 'Studio archive' }}</p>
+              <p class="work">{{ item.title }}</p>
+              <p class="medium">{{ item.style_label }}</p>
+            </figcaption>
+          </figure>
+        {% endfor %}
+      </div>
+    </div>
+  {% else %}
+    <div class="nothing"><p class="lede">The walls are bare. Be the first to hang something.</p><br><a class="btn" href="{{ url_for('create_page') }}">Create a work</a></div>
+  {% endif %}
+</section>
+
+<section class="band">
+  <div class="band-head"><h2 class="display">The rooms</h2><span class="eyebrow">Four ways in</span></div>
+  <div class="rooms">
+    <a class="room" href="{{ url_for('create_page') }}"><span class="n">01</span><h3>The Atelier</h3><p>Describe an idea in a sentence, choose a style, and receive a finished work.</p><span class="go">→</span></a>
+    <a class="room" href="{{ url_for('layers_page') }}"><span class="n">02</span><h3>The Collage Room</h3><p>Generate several images and stack them, each blending over the last.</p><span class="go">→</span></a>
+    <a class="room" href="{{ url_for('sketch_page') }}"><span class="n">03</span><h3>The Drafting Room</h3><p>Draw a rough composition with brushes and layers, then have it finished in a style.</p><span class="go">→</span></a>
+    <a class="room" href="{{ url_for('index') }}"><span class="n">04</span><h3>The Collection</h3><p>Walk the wall. Open any piece to see it up close with its label.</p><span class="go">→</span></a>
+  </div>
+</section>
+
+<section class="join">
+  <h2 class="display">Everyone gets <em>a wall.</em></h2>
+  <div>
+    <p>Sign in, make something, add a few words about it. Your name stays beside the work wherever it hangs.</p>
+    <a class="btn accent" href="{{ url_for('create_page') }}">Start a work</a>
+  </div>
+</section>
+{% endblock %}

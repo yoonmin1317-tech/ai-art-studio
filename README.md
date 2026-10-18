@@ -64,6 +64,16 @@ The site is a Flask app, so it can run on any host. These steps use [Render](htt
 - `APP_PASSWORD`: the **invite code** needed to create an account. Share it only with people you want to let in. If you leave it unset, anyone with the link can sign up.
 - `ADMIN_USERS`: comma-separated usernames (for example `yourname`) who can edit or delete anyone's work and clear the whole collection. Everyone else can only change their own pieces.
 
+**Sign in with Google.** The sign-in page has a "Continue with Google" button. It needs a free OAuth client from Google Cloud (the same project as your Firebase project works):
+1. Open https://console.cloud.google.com/apis/credentials and pick your project.
+2. If asked, set up the **OAuth consent screen** first: choose **External**, enter an app name and your email, and save.
+3. Click **Create credentials → OAuth client ID**, choose **Web application**, and add these **Authorized redirect URIs** (exact match):
+   - `http://127.0.0.1:5000/auth/google/callback` (for running locally)
+   - `https://YOUR-SITE.onrender.com/auth/google/callback` (your Render address)
+4. Copy the **Client ID** and **Client secret** into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (in `.env` locally, and in Render's environment).
+
+New Google users choose a public username on their first visit and still need the invite code, so the code protects against Google sign-ups too. Their email is kept private and is never shown on the site. Until the two variables are set, the Google button shows a "not set up yet" message.
+
 **Protect your OpenAI bill.** Every generation spends your credits, so two caps apply:
 - `DAILY_LIMIT`: the most successful generations per day across the whole site (default 20, `0` turns the cap off).
 - `DAILY_USER_LIMIT`: the most per person per day (default 8). Admins aren't limited by this one.
@@ -75,6 +85,7 @@ Steps:
 3. When asked, set the secret values:
    - `OPENAI_API_KEY`: your OpenAI key.
    - `APP_PASSWORD`: your invite code.
+   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: from the Google steps above (optional until you want Google sign-in).
    - `ADMIN_USERS`: your own username (create your account on the site first, then set this and redeploy).
 4. Open the new service's **Environment > Secret Files** and add a file named `serviceAccountKey.json`. Paste in the full contents of your Firebase service account key.
 5. Deploy. Render gives you a public `https://...onrender.com` link.
@@ -88,7 +99,7 @@ Notes:
 
 ```
 app.py
-templates/ gallery, create, layers, sketch, auth (+ base.html)
+templates/ home, gallery, create, layers, sketch, auth, welcome (+ base.html)
 render.yaml                             <- Render deployment config
 migrate_local_gallery_to_firebase.py    <- one-time helper, see above
 assign_legacy_pieces.py                 <- one-time helper: credit old pieces to a user

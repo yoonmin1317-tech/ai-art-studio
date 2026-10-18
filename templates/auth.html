@@ -3,90 +3,96 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ 'Create account' if mode == 'register' else 'Sign in' }} · AI Art Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root { --wall: #f4f4f1; --ink: #151515; --soft: #6d6d68; --line: #dcdcd7; --danger: #a12d2d; --danger-bg: #fbeeee; }
+  :root { --paper:#f4f1ea; --paper-2:#ebe7dd; --white:#fffefb; --ink:#111; --mute:#6c675d; --hair:rgba(17,17,17,.16); --accent:#cf3f1c; --danger:#b3261e; --danger-bg:#fbeae7;
+          --serif:'Instrument Serif','Times New Roman',Georgia,serif; --sans:'Inter',-apple-system,'Helvetica Neue',Arial,sans-serif; }
   * { box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
-    font-family: 'Inter', -apple-system, Arial, sans-serif; color: var(--ink); background: var(--wall);
-    -webkit-font-smoothing: antialiased;
-  }
-  .card { width: 100%; max-width: 420px; background: #fff; border: 1px solid var(--line); padding: 44px 38px 38px; }
-  .head { text-align: center; }
-  .eyebrow { margin: 0 0 14px; font-size: .66rem; font-weight: 500; letter-spacing: .36em; text-transform: uppercase; color: var(--soft); }
-  h1 { margin: 0 0 14px; font-weight: 300; font-size: 1.6rem; letter-spacing: .14em; text-transform: uppercase; }
-  p.sub { margin: 0 0 26px; color: var(--soft); font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-size: 1.15rem; }
-  .switch { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 28px; }
-  .switch a {
-    flex: 1; text-align: center; padding: 12px 6px 14px; margin-bottom: -1px; text-decoration: none; color: var(--soft);
-    font-size: .66rem; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; border-bottom: 1px solid transparent;
-  }
-  .switch a.on { color: var(--ink); border-bottom-color: var(--ink); }
-  label { display: block; font-weight: 500; font-size: .66rem; letter-spacing: .16em; text-transform: uppercase; color: var(--soft); margin-bottom: 8px; }
-  input { width: 100%; padding: 12px 14px; border: 1px solid var(--line); background: #fff; border-radius: 0; font-size: .95rem; font-family: inherit; color: var(--ink); margin-bottom: 20px; }
-  input:focus { outline: none; border-color: var(--ink); }
-  .hint { margin: -12px 0 20px; font-size: .74rem; color: var(--soft); line-height: 1.5; }
-  button { width: 100%; padding: 14px; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: #fff; font-family: inherit; font-size: .7rem; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; cursor: pointer; }
-  button:hover { background: #3a3a3a; border-color: #3a3a3a; }
-  .error { margin-bottom: 20px; padding: 12px 14px; background: var(--danger-bg); border: 1px solid rgba(161,45,45,.25); color: var(--danger); font-size: .85rem; }
-  .invite { border-top: 1px solid var(--line); padding-top: 22px; margin-top: 6px; }
+  body { margin: 0; min-height: 100vh; font-family: var(--sans); font-size: 15px; line-height: 1.55; color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .hero { position: relative; background: var(--ink); color: var(--paper); padding: clamp(28px, 5vw, 64px); display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .hero a.wordmark { font-family: var(--serif); font-style: italic; font-size: 30px; color: var(--paper); text-decoration: none; }
+  .hero h1 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: clamp(3.4rem, 9vw, 8rem); line-height: .92; letter-spacing: -.03em; }
+  .hero h1 em { color: var(--accent); }
+  .hero .fine { margin: 0; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: #a8a398; }
+  .hero .frame-deco { position: absolute; right: -40px; top: 18%; width: 260px; height: 320px; border: 1px solid rgba(244,241,234,.28); transform: rotate(6deg); }
+  .hero .frame-deco::after { content: ""; position: absolute; inset: 18px; border: 1px solid rgba(244,241,234,.16); }
+  .panel { display: flex; align-items: center; justify-content: center; padding: clamp(28px, 5vw, 64px); }
+  .box { width: 100%; max-width: 400px; }
+  .eyebrow { margin: 0 0 10px; font-size: 10.5px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--mute); }
+  h2 { margin: 0 0 26px; font-family: var(--serif); font-weight: 400; font-size: 3rem; line-height: 1; letter-spacing: -.02em; }
+  .google { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; padding: 14px 16px; background: #fff; border: 1px solid #dadce0; color: #3c4043; font: inherit; font-size: 14.5px; font-weight: 500; text-decoration: none; cursor: pointer; transition: background .15s, box-shadow .15s; }
+  .google:hover { background: #f8f9fa; box-shadow: 0 1px 3px rgba(60,64,67,.25); }
+  .google svg { width: 20px; height: 20px; flex: none; }
+  .or { display: flex; align-items: center; gap: 14px; margin: 22px 0; color: var(--mute); font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; }
+  .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--hair); }
+  label { display: block; margin: 0 0 6px; font-size: 10.5px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; color: var(--mute); }
+  input { display: block; width: 100%; margin: 0 0 22px; padding: 10px 0 11px; background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; font: inherit; font-size: 16px; }
+  input:focus { outline: none; box-shadow: 0 1px 0 var(--ink); }
+  .hint { margin: -14px 0 22px; font-size: 12px; color: var(--mute); line-height: 1.5; }
+  .btn { display: flex; align-items: center; justify-content: center; width: 100%; padding: 16px; background: var(--ink); color: var(--paper); border: 1px solid var(--ink); font: inherit; font-size: 11px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; cursor: pointer; transition: background .2s, color .2s; border-radius: 0; }
+  .btn:hover { background: transparent; color: var(--ink); }
+  .error { margin: 0 0 22px; padding: 13px 15px; background: var(--danger-bg); border-left: 3px solid var(--danger); color: var(--danger); font-size: 14px; }
+  .swap { margin: 26px 0 0; font-size: 13px; color: var(--mute); }
+  .swap a { color: var(--ink); font-weight: 500; }
+  .chip-id { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 26px; border: 1px solid var(--hair); background: var(--white); font-size: 13px; }
+  .chip-id b { display: block; font-weight: 600; }
+  .chip-id span { color: var(--mute); font-size: 12px; }
+  @media (max-width: 860px) { body { grid-template-columns: 1fr; } .hero { min-height: 260px; } .hero .frame-deco { display: none; } .hero h1 { font-size: clamp(3rem, 14vw, 5rem); } }
 </style>
+<title>{{ 'Create account' if mode == 'register' else 'Sign in' }} · AI Art Studio</title>
 </head>
 <body>
-  <div class="card">
-    <div class="head">
-      <p class="eyebrow">Private Viewing</p>
-      <h1>AI Art Studio</h1>
-      <p class="sub">{{ 'Join the studio to make and show your work.' if mode == 'register' else 'Welcome back. Sign in to continue.' }}</p>
-    </div>
+  <section class="hero">
+    <a class="wordmark" href="{{ url_for('login') }}">AI Art Studio</a>
+    <div class="frame-deco"></div>
+    <h1>Step <em>inside.</em></h1>
+    <p class="fine">An open gallery · Every work carries its maker's name</p>
+  </section>
 
-    <div class="switch">
-      <a href="{{ url_for('login') }}" class="{{ 'on' if mode == 'login' }}">Sign in</a>
-      <a href="{{ url_for('register') }}" class="{{ 'on' if mode == 'register' }}">Create account</a>
-    </div>
+  <section class="panel">
+    <div class="box">
+      <p class="eyebrow">{{ 'New artist' if mode == 'register' else 'Welcome back' }}</p>
+      <h2>{{ 'Join the gallery' if mode == 'register' else 'Sign in' }}</h2>
 
-    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+      {% for category, message in get_flashed_messages(with_categories=true) %}<div class="error">{{ message }}</div>{% endfor %}
+      {% if error %}<div class="error">{{ error }}</div>{% endif %}
 
-    {% if mode == 'register' %}
-      <form method="POST" action="{{ url_for('register') }}" autocomplete="off">
-        <label for="username">Username</label>
-        <input type="text" id="username" name="username" value="{{ form.username }}" required autofocus
-               minlength="3" maxlength="24" pattern="[A-Za-z0-9_\-]{3,24}" autocapitalize="off" spellcheck="false">
-        <p class="hint">3 to 24 characters: letters, numbers, - and _. This name is shown on your work.</p>
+      <a class="google" href="{{ url_for('google_start') }}">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        Continue with Google
+      </a>
+      <div class="or">or use a username</div>
 
-        <label for="password">Password</label>
-        <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
-        <p class="hint">At least 8 characters.</p>
-
-        <label for="confirm">Confirm password</label>
-        <input type="password" id="confirm" name="confirm" required minlength="8" autocomplete="new-password">
-
-        {% if needs_invite %}
-          <div class="invite">
+      {% if mode == 'register' %}
+        <form method="POST" action="{{ url_for('register') }}" autocomplete="off">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" value="{{ form.username }}" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_\-]{3,24}" autocapitalize="off" spellcheck="false">
+          <p class="hint">3 to 24 characters: letters, numbers, - and _. Shown beside your work.</p>
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
+          <label for="confirm">Confirm password</label>
+          <input type="password" id="confirm" name="confirm" required minlength="8" autocomplete="new-password">
+          {% if needs_invite %}
             <label for="invite">Invite code</label>
             <input type="password" id="invite" name="invite" required autocomplete="off">
             <p class="hint">Ask the person who shared this site with you.</p>
-          </div>
-        {% endif %}
-
-        <button type="submit">Create account</button>
-      </form>
-    {% else %}
-      <form method="POST" action="{{ url_for('login') }}">
-        <label for="username">Username</label>
-        <input type="text" id="username" name="username" value="{{ form.username }}" required autofocus
-               autocapitalize="off" spellcheck="false" autocomplete="username">
-
-        <label for="password">Password</label>
-        <input type="password" id="password" name="password" required autocomplete="current-password">
-
-        <button type="submit">Sign in</button>
-      </form>
-    {% endif %}
-  </div>
+          {% endif %}
+          <button type="submit" class="btn">Create account</button>
+        </form>
+        <p class="swap">Already have an account? <a href="{{ url_for('login') }}">Sign in</a></p>
+      {% else %}
+        <form method="POST" action="{{ url_for('login') }}">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" value="{{ form.username }}" required autocapitalize="off" spellcheck="false" autocomplete="username">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" required autocomplete="current-password">
+          <button type="submit" class="btn">Sign in</button>
+        </form>
+        <p class="swap">New here? <a href="{{ url_for('register') }}">Create an account</a></p>
+      {% endif %}
+    </div>
+  </section>
 </body>
 </html>

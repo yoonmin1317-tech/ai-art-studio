@@ -1,0 +1,10 @@
+{% for group_label, values in style_groups %}
+  <div class="chip-group">
+    <p class="eyebrow">{{ group_label }}</p>
+    <div class="chips">
+      {% for value in values %}
+        <label class="chip"><input type="radio" name="style" value="{{ value }}" {% if value == default_style %}checked{% endif %}><span>{{ art_styles[value][0] }}</span></label>
+      {% endfor %}
+    </div>
+  </div>
+{% endfor %}

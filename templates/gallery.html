@@ -1,181 +1,113 @@
 {% extends "base.html" %}
 {% block title %}The Collection · AI Art Studio{% endblock %}
-{% block body_class %}theme-gallery{% endblock %}
 
 {% block head %}
 <style>
-  body.theme-gallery { --bg: #f4f4f1; }
-  .page { max-width: 1100px; margin: 0 auto; padding: 24px 28px 110px; }
+  .page { padding: clamp(36px, 5vw, 70px) var(--pad) 0; }
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding-bottom: 22px; border-bottom: 1px solid var(--ink); }
+  .head h1 { font-size: clamp(3rem, 9vw, 7.5rem); margin-top: 14px; }
+  .head-side { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; text-align: right; }
+  .head-side form { margin: 0; }
 
-  .masthead { text-align: center; margin: 36px 0 20px; }
-  .eyebrow { margin: 0 0 14px; font-size: .68rem; font-weight: 500; letter-spacing: .36em; text-transform: uppercase; color: var(--soft); }
-  .masthead h1 { margin: 0 0 14px; font-weight: 300; font-size: 2.6rem; letter-spacing: .14em; text-transform: uppercase; }
-  .masthead .sub { margin: 0 auto 28px; max-width: 480px; color: var(--soft); font-family: var(--font-display); font-style: italic; font-size: 1.25rem; }
-  .cta {
-    display: inline-block; padding: 14px 26px; background: var(--accent); color: var(--accent-ink);
-    text-decoration: none; font-size: .68rem; font-weight: 500; letter-spacing: .22em; text-transform: uppercase;
-    border: 1px solid var(--accent); transition: background .2s;
-  }
-  .cta:hover { background: #3a3a3a; }
+  .artists { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 26px; padding: 18px 0; border-bottom: 1px solid var(--hair); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+  .artists .eyebrow { margin-right: 6px; }
+  .artists a { text-decoration: none; padding: 3px 0; border-bottom: 1px solid transparent; color: var(--mute); }
+  .artists a:hover { color: var(--ink); border-bottom-color: var(--ink); }
+  .artists a.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+  .artists a sup { font-size: .75em; margin-left: 3px; letter-spacing: 0; }
 
-  .collection { margin-top: 80px; }
-  .collection-header {
-    display: flex; align-items: baseline; justify-content: space-between;
-    border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 64px;
-  }
-  .collection-header h2 { margin: 0; font-size: .8rem; font-weight: 500; letter-spacing: .24em; text-transform: uppercase; }
-  .collection-header .count { color: var(--soft); font-weight: 400; margin-left: 10px; letter-spacing: .1em; }
-  .ghost-btn {
-    padding: 9px 14px; background: transparent; color: var(--danger); border: 1px solid var(--line);
-    font-family: inherit; font-size: .64rem; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; cursor: pointer;
-  }
-  .ghost-btn:hover { border-color: var(--danger); }
-  .empty-state { text-align: center; color: var(--soft); font-family: var(--font-display); font-style: italic; font-size: 1.3rem; padding: 90px 20px; }
-  .empty-state a { color: var(--ink); }
+  .wall-wrap { margin-top: clamp(60px, 8vw, 110px); }
+  .empty { text-align: center; padding: 100px 0 40px; }
+  .empty .lede { margin-bottom: 26px; }
 
-  .wall { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 72px 64px; }
-  .piece { margin: 0; flex: 0 0 auto; }
-  .piece.size-s { width: 210px; }
-  .piece.size-m { width: 270px; }
-  .piece.size-l { width: 350px; }
-
-  .frame { cursor: zoom-in; transition: transform .35s ease; }
-  .piece:hover .frame { transform: translateY(-4px); }
-  .frame img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; }
-
-  .frame-black .frame { background: #111; padding: 7px; box-shadow: 0 2px 3px rgba(0,0,0,.18), 0 22px 36px -10px rgba(0,0,0,.42); }
-  .frame-black .mat { background: #fff; padding: 8%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
-  .frame-black .mat img { box-shadow: 0 0 0 1px rgba(0,0,0,.18); }
-  .frame-thin .frame { background: #1b1b1b; padding: 3px; box-shadow: 0 2px 3px rgba(0,0,0,.15), 0 20px 34px -10px rgba(0,0,0,.36); }
-  .frame-thin .mat { background: #fbfbf9; padding: 11%; }
-  .frame-thin .mat img { box-shadow: 0 0 0 1px rgba(0,0,0,.14); }
-  .frame-white .frame { background: #fff; padding: 8px; border: 1px solid #cfcfca; box-shadow: 0 2px 3px rgba(0,0,0,.1), 0 20px 34px -10px rgba(0,0,0,.3); }
-  .frame-white .mat { background: #fff; padding: 5.5%; box-shadow: inset 0 0 0 1px #ecece8; }
-  .frame-canvas .frame { box-shadow: 0 2px 3px rgba(0,0,0,.18), 6px 20px 34px -8px rgba(0,0,0,.4); }
-  .frame-canvas .mat { padding: 0; }
-
-  .label { margin-top: 22px; padding-left: 2px; }
   .title-form { margin: 0; }
-  .label-title {
-    width: 100%; margin: 0; padding: 2px 0; border: 0; border-bottom: 1px solid transparent; background: transparent;
-    font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; line-height: 1.25; color: var(--ink);
-    text-overflow: ellipsis; border-radius: 0;
-  }
-  .label-title:hover { border-bottom-color: var(--line); }
+  .label-title { display: block; width: 100%; margin: 2px 0 0; padding: 2px 0; background: transparent; border: 0; border-bottom: 1px solid transparent; border-radius: 0; font-family: var(--serif); font-style: italic; font-size: 1.5rem; line-height: 1.1; letter-spacing: -.01em; color: var(--ink); text-overflow: ellipsis; }
+  .label-title:hover { border-bottom-color: var(--hair); }
   .label-title:focus { outline: none; border-bottom-color: var(--ink); }
-  .rename-save {
-    display: none; margin-top: 8px; padding: 6px 12px; background: var(--accent); color: var(--accent-ink); border: 0;
-    font-family: inherit; font-size: .6rem; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; cursor: pointer;
-  }
-  .title-form.dirty .rename-save { display: inline-block; }
-  .label-name {
-    margin: 0; padding: 2px 0; font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; line-height: 1.25;
-    overflow-wrap: anywhere;
-  }
-  .label-desc {
-    width: 100%; margin: 6px 0 0; padding: 4px 0; border: 0; border-bottom: 1px solid transparent; border-radius: 0;
-    background: transparent; resize: none; overflow: hidden; font-family: var(--font-body); font-size: .8rem; line-height: 1.5;
-    color: var(--soft);
-  }
-  textarea.label-desc:hover { border-bottom-color: var(--line); }
-  textarea.label-desc:focus { outline: none; border-bottom-color: var(--ink); color: var(--ink); }
-  .desc-text { margin: 6px 0 0; font-size: .8rem; line-height: 1.5; color: var(--soft); overflow-wrap: anywhere; }
-  .byline { margin: 4px 0 0; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
-  .byline a { color: var(--ink); font-weight: 500; text-decoration: none; border-bottom: 1px solid var(--line); }
-  .byline a:hover { border-bottom-color: var(--ink); }
-  .filter-bar {
-    display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;
-    margin: 0 0 40px; padding: 12px 16px; border: 1px solid var(--line); background: #fff;
-    font-size: .74rem; letter-spacing: .1em; text-transform: uppercase;
-  }
-  .filter-bar a { color: var(--ink); }
-  .label-meta { margin: 4px 0 0; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
-  .label-actions { margin-top: 8px; display: flex; gap: 14px; opacity: 0; transition: opacity .2s; }
-  .piece:hover .label-actions, .piece:focus-within .label-actions { opacity: 1; }
-  .label-actions a, .label-actions button {
-    background: none; border: none; padding: 0; color: var(--soft); font-family: inherit; font-size: .64rem; font-weight: 500;
-    letter-spacing: .16em; text-transform: uppercase; text-decoration: none; cursor: pointer;
-  }
-  .label-actions a:hover, .label-actions button:hover { color: var(--ink); }
-  .label-actions form { margin: 0; display: inline; }
-  @media (hover: none) { .label-actions { opacity: 1; } }
-
-  @media (max-width: 720px) {
-    .page { padding: 12px 16px 80px; }
-    .masthead h1 { font-size: 1.8rem; }
-    .wall { gap: 52px 28px; }
-    .piece.size-s { width: 150px; }
-    .piece.size-m { width: 180px; }
-    .piece.size-l { width: min(100%, 300px); }
-  }
+  .label-desc { display: block; width: 100%; margin: 8px 0 0; padding: 2px 0; background: transparent; border: 0; border-bottom: 1px solid transparent; border-radius: 0; resize: none; overflow: hidden; font: inherit; font-size: 13px; line-height: 1.5; color: #3d3a34; }
+  textarea.label-desc:hover { border-bottom-color: var(--hair); }
+  textarea.label-desc:focus { outline: none; border-bottom-color: var(--ink); }
+  .rename-save { display: none; margin-top: 12px; }
+  .title-form.dirty .rename-save { display: inline-flex; }
+  .actions { margin-top: 12px; display: flex; gap: 18px; opacity: 0; transition: opacity .2s; }
+  .piece:hover .actions, .piece:focus-within .actions { opacity: 1; }
+  .actions a, .actions button { background: none; border: 0; padding: 0; font: inherit; font-size: 10.5px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; text-decoration: none; cursor: pointer; color: var(--ink); border-bottom: 1px solid var(--ink); }
+  .actions button { color: var(--danger); border-bottom-color: var(--danger); }
+  .actions form { margin: 0; display: inline; }
+  @media (hover: none) { .actions { opacity: 1; } }
+  @media (max-width: 720px) { .head-side { align-items: flex-start; text-align: left; } }
 </style>
 {% endblock %}
 
 {% block content %}
-<main class="page">
-  <header class="masthead">
-    <p class="eyebrow">Now Exhibiting</p>
-    <h1>The Collection</h1>
-    <p class="sub">Every piece made in the studio, hung together on one wall.</p>
-    <a class="cta" href="{{ url_for('create_page') }}">Create a new piece</a>
-  </header>
-
-  {% include "_flashes.html" %}
-  {% if firebase_error %}
-    <div class="error"><strong>Firebase isn't set up yet:</strong> {{ firebase_error }}</div>
-  {% endif %}
-
-  <section class="collection">
-    <div class="collection-header">
-      <h2>{{ 'Work by ' ~ by_name if by else 'On view' }}<span class="count">{{ gallery|length }}</span></h2>
+<section class="page">
+  <div class="head">
+    <div>
+      <p class="eyebrow">The Collection</p>
+      <h1 class="display">{% if by %}Work by <em>{{ by_name }}</em>{% else %}On the <em>walls</em>{% endif %}</h1>
+    </div>
+    <div class="head-side">
+      <p class="eyebrow">{{ gallery|length }} work{{ 's' if gallery|length != 1 }}{% if not by %} · {{ artist_index|length }} artist{{ 's' if artist_index|length != 1 }}{% endif %}</p>
+      <a class="btn" href="{{ url_for('create_page') }}">Add a work</a>
       {% if is_admin and gallery and not by %}
         <form method="POST" action="{{ url_for('clear_gallery') }}" onsubmit="return confirm('Clear the entire collection? This cannot be undone.');">
-          <button type="submit" class="ghost-btn">Clear collection</button>
+          <button type="submit" class="btn danger small">Clear collection</button>
         </form>
       {% endif %}
     </div>
+  </div>
 
-    {% if by %}
-      <div class="filter-bar">
-        <span>Showing only {{ by_name }}'s work</span>
-        <a href="{{ url_for('index') }}">Show everyone ({{ total }})</a>
-      </div>
+  {% if artist_index %}
+    <nav class="artists" aria-label="Artists">
+      <span class="eyebrow">Artists</span>
+      <a href="{{ url_for('index') }}" class="{{ 'on' if not by }}">All<sup>{{ total }}</sup></a>
+      {% for a in artist_index %}
+        <a href="{{ url_for('index', by=a.id) }}" class="{{ 'on' if by == a.id }}">{{ a.name }}<sup>{{ a.count }}</sup></a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+
+  <div style="margin-top:28px;">
+    {% include "_flashes.html" %}
+    {% if firebase_error %}
+      <div class="error"><strong>Firebase isn't set up yet:</strong> {{ firebase_error }}</div>
     {% endif %}
+  </div>
 
+  <div class="wall-wrap">
     {% if not gallery %}
-      <div class="empty-state">{% if by %}Nothing here yet.{% else %}The walls are bare. <a href="{{ url_for('create_page') }}">Create your first piece.</a>{% endif %}</div>
+      <div class="empty">
+        <p class="lede">{% if by %}Nothing hung here yet.{% else %}The walls are bare.{% endif %}</p>
+        {% if not by %}<a class="btn" href="{{ url_for('create_page') }}">Hang the first work</a>{% endif %}
+      </div>
     {% else %}
       <div class="wall">
         {% for item in gallery %}
           <figure class="piece size-{{ item.size }} frame-{{ item.frame }}"
                   data-medium="{{ item.style_label }}" data-date="{{ item.created_display }}"
                   data-prompt="{{ item.prompt }}" data-creator="{{ item.creator or '' }}"
-                  data-description="{{ item.description }}">
+                  data-description="{{ item.description }}" data-title="{{ item.title }}">
             <div class="frame" onclick="openZoom(this.querySelector('img'))">
-              <div class="mat">
-                <img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy">
-              </div>
+              <div class="mat"><img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy"></div>
             </div>
-            <figcaption class="label">
+            <figcaption class="tomb">
+              <div class="tomb-top"><span>No. {{ '%03d'|format(item.no) }}</span><span>{{ item.year }}</span></div>
+              <p class="artist">{% if item.creator %}<a href="{{ url_for('index', by=item.creator_id) }}">{{ item.creator }}</a>{% else %}Studio archive{% endif %}</p>
               {% if item.can_edit %}
                 <form method="POST" action="{{ url_for('rename_item', item_id=item.id) }}" class="title-form">
-                  <input type="text" name="title" value="{{ item.title }}" maxlength="120"
-                         class="label-title" placeholder="Untitled" autocomplete="off" aria-label="Title">
-                  <p class="byline">by {% if item.creator %}<a href="{{ url_for('index', by=item.creator_id) }}">{{ item.creator }}</a>{% else %}Studio archive{% endif %}</p>
-                  <textarea name="description" class="label-desc" rows="1" maxlength="600"
-                            placeholder="Add a description…" aria-label="Description">{{ item.description }}</textarea>
-                  <button type="submit" class="rename-save">Save changes</button>
+                  <input type="text" name="title" value="{{ item.title }}" maxlength="120" class="label-title" placeholder="Untitled" autocomplete="off" aria-label="Title">
+                  <textarea name="description" class="label-desc" rows="1" maxlength="600" placeholder="Add a description…" aria-label="Description">{{ item.description }}</textarea>
+                  <button type="submit" class="btn small rename-save">Save changes</button>
                 </form>
               {% else %}
-                <p class="label-name">{{ item.title }}</p>
-                <p class="byline">by {% if item.creator %}<a href="{{ url_for('index', by=item.creator_id) }}">{{ item.creator }}</a>{% else %}Studio archive{% endif %}</p>
-                {% if item.description %}<p class="desc-text">{{ item.description }}</p>{% endif %}
+                <p class="work">{{ item.title }}</p>
               {% endif %}
-              <p class="label-meta">{{ item.style_label }} · {{ item.created_display }}</p>
-              <div class="label-actions">
+              <p class="medium">{{ item.style_label }}</p>
+              {% if not item.can_edit and item.description %}<p class="note">{{ item.description }}</p>{% endif %}
+              <div class="actions">
                 <a href="{{ item.image_url }}" download target="_blank" rel="noopener">Download</a>
                 {% if item.can_edit %}
-                  <form method="POST" action="{{ url_for('delete_item', item_id=item.id) }}" onsubmit="return confirm('Remove this piece?');">
+                  <form method="POST" action="{{ url_for('delete_item', item_id=item.id) }}" onsubmit="return confirm('Remove this work from the collection?');">
                     <button type="submit">Remove</button>
                   </form>
                 {% endif %}
@@ -185,8 +117,8 @@
         {% endfor %}
       </div>
     {% endif %}
-  </section>
-</main>
+  </div>
+</section>
 {% endblock %}
 
 {% block scripts %}

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --paper:#f4f1ea; --paper-2:#ebe7dd; --white:#fffefb; --ink:#111; --mute:#6c675d; --hair:rgba(17,17,17,.16); --accent:#cf3f1c; --danger:#b3261e; --danger-bg:#fbeae7;
+          --serif:'Instrument Serif','Times New Roman',Georgia,serif; --sans:'Inter',-apple-system,'Helvetica Neue',Arial,sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: var(--sans); font-size: 15px; line-height: 1.55; color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .hero { position: relative; background: var(--ink); color: var(--paper); padding: clamp(28px, 5vw, 64px); display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .hero a.wordmark { font-family: var(--serif); font-style: italic; font-size: 30px; color: var(--paper); text-decoration: none; }
+  .hero h1 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: clamp(3.4rem, 9vw, 8rem); line-height: .92; letter-spacing: -.03em; }
+  .hero h1 em { color: var(--accent); }
+  .hero .fine { margin: 0; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: #a8a398; }
+  .hero .frame-deco { position: absolute; right: -40px; top: 18%; width: 260px; height: 320px; border: 1px solid rgba(244,241,234,.28); transform: rotate(6deg); }
+  .hero .frame-deco::after { content: ""; position: absolute; inset: 18px; border: 1px solid rgba(244,241,234,.16); }
+  .panel { display: flex; align-items: center; justify-content: center; padding: clamp(28px, 5vw, 64px); }
+  .box { width: 100%; max-width: 400px; }
+  .eyebrow { margin: 0 0 10px; font-size: 10.5px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--mute); }
+  h2 { margin: 0 0 26px; font-family: var(--serif); font-weight: 400; font-size: 3rem; line-height: 1; letter-spacing: -.02em; }
+  .google { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; padding: 14px 16px; background: #fff; border: 1px solid #dadce0; color: #3c4043; font: inherit; font-size: 14.5px; font-weight: 500; text-decoration: none; cursor: pointer; transition: background .15s, box-shadow .15s; }
+  .google:hover { background: #f8f9fa; box-shadow: 0 1px 3px rgba(60,64,67,.25); }
+  .google svg { width: 20px; height: 20px; flex: none; }
+  .or { display: flex; align-items: center; gap: 14px; margin: 22px 0; color: var(--mute); font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; }
+  .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--hair); }
+  label { display: block; margin: 0 0 6px; font-size: 10.5px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; color: var(--mute); }
+  input { display: block; width: 100%; margin: 0 0 22px; padding: 10px 0 11px; background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; font: inherit; font-size: 16px; }
+  input:focus { outline: none; box-shadow: 0 1px 0 var(--ink); }
+  .hint { margin: -14px 0 22px; font-size: 12px; color: var(--mute); line-height: 1.5; }
+  .btn { display: flex; align-items: center; justify-content: center; width: 100%; padding: 16px; background: var(--ink); color: var(--paper); border: 1px solid var(--ink); font: inherit; font-size: 11px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; cursor: pointer; transition: background .2s, color .2s; border-radius: 0; }
+  .btn:hover { background: transparent; color: var(--ink); }
+  .error { margin: 0 0 22px; padding: 13px 15px; background: var(--danger-bg); border-left: 3px solid var(--danger); color: var(--danger); font-size: 14px; }
+  .swap { margin: 26px 0 0; font-size: 13px; color: var(--mute); }
+  .swap a { color: var(--ink); font-weight: 500; }
+  .chip-id { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 26px; border: 1px solid var(--hair); background: var(--white); font-size: 13px; }
+  .chip-id b { display: block; font-weight: 600; }
+  .chip-id span { color: var(--mute); font-size: 12px; }
+  @media (max-width: 860px) { body { grid-template-columns: 1fr; } .hero { min-height: 260px; } .hero .frame-deco { display: none; } .hero h1 { font-size: clamp(3rem, 14vw, 5rem); } }
+</style>
+<title>Choose your name · AI Art Studio</title>
+</head>
+<body>
+  <section class="hero">
+    <a class="wordmark" href="{{ url_for('login') }}">AI Art Studio</a>
+    <div class="frame-deco"></div>
+    <h1>One last <em>thing.</em></h1>
+    <p class="fine">Your name is shown beside everything you hang</p>
+  </section>
+
+  <section class="panel">
+    <div class="box">
+      <p class="eyebrow">Signed in with Google</p>
+      <h2>Choose your name</h2>
+      <div class="chip-id"><div><b>{{ pending.name }}</b><span>{{ pending.email }}</span></div></div>
+
+      {% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+      <form method="POST" action="{{ url_for('welcome') }}" autocomplete="off">
+        <label for="username">Public username</label>
+        <input type="text" id="username" name="username" value="{{ username }}" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_\-]{3,24}" autocapitalize="off" spellcheck="false" autofocus>
+        <p class="hint">3 to 24 characters: letters, numbers, - and _. Your email stays private.</p>
+        {% if needs_invite %}
+          <label for="invite">Invite code</label>
+          <input type="password" id="invite" name="invite" required autocomplete="off">
+          <p class="hint">Ask the person who shared this site with you.</p>
+        {% endif %}
+        <button type="submit" class="btn">Enter the gallery</button>
+      </form>
+      <p class="swap"><a href="{{ url_for('login') }}">Use a different account</a></p>
+    </div>
+  </section>
+</body>
+</html>

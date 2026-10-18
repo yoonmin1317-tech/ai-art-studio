@@ -5,25 +5,35 @@ import hmac
 import io
 import os
 import re
+import secrets
 import time
+import urllib.parse
 import urllib.request
 import uuid
 
 import firebase_admin
+import requests
 from dotenv import load_dotenv
 from firebase_admin import credentials, firestore
 from google.api_core.exceptions import AlreadyExists
+from google.auth.transport import requests as google_requests
+from google.cloud.firestore_v1.base_query import FieldFilter
+from google.oauth2 import id_token as google_id_token
 from flask import (
     Flask, Response, abort, flash, redirect, render_template, request, session, url_for,
 )
 from openai import OpenAI
 from PIL import Image
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", os.urandom(24))
+if os.environ.get("RENDER"):
+    # Render terminates https at its proxy; trust its forwarded headers.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -43,6 +53,11 @@ ADMIN_USERS = {u.strip().lower() for u in os.environ.get("ADMIN_USERS", "").spli
 # (protects your OpenAI bill). 0 disables a cap. Admins skip the per-person cap.
 DAILY_LIMIT = int(os.environ.get("DAILY_LIMIT", "20"))
 DAILY_USER_LIMIT = int(os.environ.get("DAILY_USER_LIMIT", "8"))
+
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 
 USERS_COLLECTION = "users"
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,24}$")
@@ -361,7 +376,7 @@ def inject_globals():
 
 @app.before_request
 def require_login():
-    if request.endpoint in ("login", "register", "static") or current_uid():
+    if request.endpoint in ("login", "register", "static", "google_start", "google_callback", "welcome") or current_uid():
         return None
     return redirect(url_for("login"))
 
@@ -409,7 +424,7 @@ def register():
                 error = f"Could not create the account: {exc}"
             else:
                 start_session(uid, username)
-                return redirect(url_for("index"))
+                return redirect(url_for("home"))
     return render_template("auth.html", mode="register", error=error, form=form)
 
 
@@ -434,12 +449,135 @@ def login():
                 user = None
                 error = f"Could not reach the account database: {exc}"
             else:
-                if user and check_password_hash(user["password_hash"], password):
+                if user and user.get("password_hash") and check_password_hash(user["password_hash"], password):
                     start_session(uid, user.get("username", username))
-                    return redirect(url_for("index"))
+                    return redirect(url_for("home"))
                 record_failure(*keys)
-                error = "Incorrect username or password."
+                if user and not user.get("password_hash"):
+                    error = "That account signs in with Google. Use the Google button above."
+                else:
+                    error = "Incorrect username or password."
     return render_template("auth.html", mode="login", error=error, form=form)
+
+
+def slugify_username(text: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", text).strip("-_")[:20]
+    return slug if len(slug) >= 3 else "artist"
+
+
+@app.route("/auth/google")
+def google_start():
+    """Send the visitor to Google's consent screen."""
+    if not (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET):
+        flash("Google sign-in isn't set up on this site yet.", "error")
+        return redirect(url_for("login"))
+    state, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+    session["g_state"], session["g_nonce"] = state, nonce
+    params = {
+        "client_id": GOOGLE_CLIENT_ID,
+        "redirect_uri": url_for("google_callback", _external=True),
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": state,
+        "nonce": nonce,
+        "prompt": "select_account",
+    }
+    return redirect(GOOGLE_AUTH_URL + "?" + urllib.parse.urlencode(params))
+
+
+@app.route("/auth/google/callback")
+def google_callback():
+    """Google sends the visitor back here with a one-time code."""
+    expected_state = session.pop("g_state", None)
+    expected_nonce = session.pop("g_nonce", None)
+
+    if request.args.get("error"):
+        flash("Google sign-in was cancelled.", "error")
+        return redirect(url_for("login"))
+    if not expected_state or not hmac.compare_digest(expected_state, request.args.get("state", "")):
+        flash("That Google sign-in expired. Please try again.", "error")
+        return redirect(url_for("login"))
+
+    try:
+        token_resp = requests.post(GOOGLE_TOKEN_URL, data={
+            "code": request.args.get("code", ""),
+            "client_id": GOOGLE_CLIENT_ID,
+            "client_secret": GOOGLE_CLIENT_SECRET,
+            "redirect_uri": url_for("google_callback", _external=True),
+            "grant_type": "authorization_code",
+        }, timeout=15)
+        token_resp.raise_for_status()
+        info = google_id_token.verify_oauth2_token(
+            token_resp.json()["id_token"], google_requests.Request(), GOOGLE_CLIENT_ID
+        )
+    except Exception as exc:  # noqa: BLE001
+        flash(f"Google sign-in failed: {exc}", "error")
+        return redirect(url_for("login"))
+
+    if info.get("nonce") != expected_nonce or not info.get("email_verified"):
+        flash("Google couldn't verify that account. Please try again.", "error")
+        return redirect(url_for("login"))
+
+    sub = info["sub"]
+    try:
+        existing = next(iter(
+            get_db().collection(USERS_COLLECTION)
+            .where(filter=FieldFilter("google_sub", "==", sub)).limit(1).stream()
+        ), None)
+    except Exception as exc:  # noqa: BLE001
+        flash(f"Could not reach the account database: {exc}", "error")
+        return redirect(url_for("login"))
+
+    if existing:
+        start_session(existing.id, existing.to_dict().get("username", existing.id))
+        return redirect(url_for("home"))
+
+    # First visit: let them choose a public username (and enter the invite code).
+    session["pending_google"] = {
+        "sub": sub,
+        "email": info.get("email", ""),
+        "name": info.get("name") or info.get("given_name") or info.get("email", "").split("@")[0],
+    }
+    return redirect(url_for("welcome"))
+
+
+@app.route("/welcome", methods=["GET", "POST"])
+def welcome():
+    """Finish creating an account for a first-time Google visitor."""
+    pending = session.get("pending_google")
+    if not pending:
+        return redirect(url_for("login"))
+
+    error = None
+    username = slugify_username(pending["name"])
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        invite = request.form.get("invite", "")
+        ip_key = f"reg:{client_ip()}"
+        if throttled(ip_key):
+            error = "Too many attempts. Please wait a few minutes and try again."
+        elif APP_PASSWORD and not hmac.compare_digest(invite.encode(), APP_PASSWORD.encode()):
+            record_failure(ip_key)
+            error = "That invite code isn't right."
+        elif not USERNAME_RE.match(username):
+            error = "Usernames are 3 to 24 characters: letters, numbers, - and _ only."
+        else:
+            uid = username.lower()
+            try:
+                get_db().collection(USERS_COLLECTION).document(uid).create({
+                    "username": username,
+                    "google_sub": pending["sub"],
+                    "email": pending["email"],
+                    "created": firestore.SERVER_TIMESTAMP,
+                })
+            except AlreadyExists:
+                error = "That username is already taken."
+            except Exception as exc:  # noqa: BLE001
+                error = f"Could not create the account: {exc}"
+            else:
+                start_session(uid, username)
+                return redirect(url_for("home"))
+    return render_template("welcome.html", error=error, username=username, pending=pending)
 
 
 @app.route("/logout", methods=["POST"])
@@ -558,6 +696,13 @@ def load_gallery() -> list:
         else:
             data["image_url"] = url_for("serve_image", item_id=doc.id)
         items.append(data)
+    # Catalogue numbers run oldest -> newest; items are listed newest first.
+    for i, data in enumerate(items):
+        data["no"] = len(items) - i
+        try:
+            data["year"] = data["created_display"].split(",")[1].split()[0]
+        except (KeyError, IndexError):
+            data["year"] = ""
     return items
 
 
@@ -609,6 +754,16 @@ def get_or_create_draft_id() -> str:
 
 
 @app.route("/", methods=["GET"])
+def home():
+    try:
+        items = load_gallery()
+    except Exception:  # noqa: BLE001
+        items = []  # the home page still works if Firestore is unreachable
+    artists = {i.get("creator_id") for i in items if i.get("creator_id")}
+    return render_template("home.html", latest=items[:5], works=len(items), artists=len(artists))
+
+
+@app.route("/gallery", methods=["GET"])
 def index():
     try:
         gallery = load_gallery()
@@ -619,13 +774,19 @@ def index():
 
     by = request.args.get("by", "").strip().lower()
     total = len(gallery)
+    counts: dict = {}
+    for g in gallery:
+        if g.get("creator_id"):
+            entry = counts.setdefault(g["creator_id"], {"id": g["creator_id"], "name": g.get("creator", ""), "count": 0})
+            entry["count"] += 1
+    artist_index = sorted(counts.values(), key=lambda a: (-a["count"], a["name"].lower()))
     by_name = ""
     if by:
         gallery = [g for g in gallery if g.get("creator_id") == by]
         by_name = gallery[0].get("creator", by) if gallery else by
     return render_template(
         "gallery.html", gallery=gallery, firebase_error=firebase_error,
-        by=by, by_name=by_name, total=total,
+        by=by, by_name=by_name, total=total, artist_index=artist_index,
     )
 
 

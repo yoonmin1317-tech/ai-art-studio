@@ -22,5 +22,9 @@ services:
         value: "8"
       - key: ADMIN_USERS
         sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
       - key: FIREBASE_CREDENTIALS_PATH
         value: /etc/secrets/serviceAccountKey.json
