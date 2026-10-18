@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Drafting Table · AI Art Studio{% endblock %}
+{% block body_class %}theme-draft{% endblock %}
+
+{% block head %}
+<style>
+  body.theme-draft {
+    --bg: #0d2a4f; --panel: #0f3260; --ink: #e8f3ff; --soft: #8fb4dc; --line: rgba(143,180,220,.45);
+    --accent: #7fe3ff; --accent-ink: #062039; --danger: #ffb4a8; --danger-bg: rgba(255,120,100,.14);
+    --veil: rgba(13,42,79,.95); --zoom-mat: #f7fbff; --zoom-line: #7fe3ff;
+    --font-body: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+    --font-display: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(rgba(143,180,220,.14) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(143,180,220,.14) 1px, transparent 1px),
+      linear-gradient(rgba(143,180,220,.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(143,180,220,.07) 1px, transparent 1px);
+    background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+  }
+  body.theme-draft .topnav .brand { font-weight: 500; }
+  body.theme-draft .navlinks a.on { border-bottom-color: var(--accent); color: var(--accent); }
+
+  .table { max-width: 1120px; margin: 0 auto; padding: 36px 28px 110px; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 18px; margin-bottom: 34px; }
+  h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.3rem); font-weight: 500; letter-spacing: .06em; text-transform: uppercase; }
+  .meta { margin: 0; color: var(--soft); font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; line-height: 1.8; text-align: right; }
+
+  .layout > * { min-width: 0; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+
+  .paper-wrap { position: relative; }
+  .tag {
+    position: absolute; top: -11px; left: 16px; background: var(--bg); padding: 0 10px; color: var(--accent);
+    font-size: .64rem; letter-spacing: .24em; text-transform: uppercase; z-index: 1;
+  }
+  #sketchCanvas {
+    display: block; width: 100%; aspect-ratio: 1 / 1; background: #fbfdff; cursor: crosshair; touch-action: none;
+    border: 1px solid var(--accent);
+    box-shadow: 0 0 0 6px rgba(127,227,255,.1), 0 26px 50px rgba(0,0,0,.4);
+  }
+  .tools { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; margin-top: 18px; }
+  .tools label { display: flex; align-items: center; gap: 12px; margin: 0; }
+  .tools input[type="range"] { width: 110px; max-width: 100%; margin: 0; accent-color: var(--accent); }
+
+  .panel { border: 1px solid var(--line); background: rgba(15,50,96,.72); padding: 28px; position: relative; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 12px; height: 12px; border: 1px solid var(--accent); }
+  .panel::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+  .panel::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+  .panel p.note { margin: 0 0 24px; color: var(--soft); font-size: .8rem; line-height: 1.7; }
+
+  label { display: block; margin-bottom: 8px; color: var(--soft); font-size: .66rem; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; }
+  textarea, select {
+    width: 100%; padding: 12px 14px; margin-bottom: 22px; background: rgba(5,22,44,.65); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 0; font-family: var(--font-body); font-size: .88rem;
+  }
+  textarea { resize: vertical; min-height: 96px; }
+  textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  textarea::placeholder { color: #5d83ad; }
+  select {
+    appearance: none; cursor: pointer;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8'><path d='M1 1l5 5 5-5' stroke='%237fe3ff' stroke-width='1.5' fill='none'/></svg>");
+    background-repeat: no-repeat; background-position: right 14px center;
+  }
+  select option, select optgroup { background: #0d2a4f; color: #e8f3ff; }
+
+  .btn {
+    width: 100%; padding: 16px; background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent);
+    font-family: var(--font-body); font-size: .76rem; font-weight: 500; letter-spacing: .24em; text-transform: uppercase;
+    cursor: pointer; transition: background .2s, color .2s;
+  }
+  .btn:hover { background: transparent; color: var(--accent); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.small { width: auto; padding: 8px 14px; background: transparent; color: var(--soft); border-color: var(--line); font-size: .64rem; letter-spacing: .16em; }
+  .btn.small:hover { color: var(--danger); border-color: var(--danger); background: transparent; }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .meta { text-align: left; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="table">
+  <div class="sheet-head">
+    <h1>Drafting Table</h1>
+    <p class="meta">Sheet 01 · Sketch to image<br>Pen on paper, then a prompt</p>
+  </div>
+
+  {% include "_flashes.html" %}
+
+  <div class="layout">
+    <section>
+      <div class="paper-wrap">
+        <span class="tag">Fig. 1 — canvas</span>
+        <canvas id="sketchCanvas" width="512" height="512"></canvas>
+      </div>
+      <div class="tools">
+        <label>Pen size <input type="range" id="strokeWidth" min="2" max="24" value="6"></label>
+        <button type="button" class="btn small" id="clearSketchBtn">Clear canvas</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <p class="note">Sketch a rough layout on the canvas. Then describe what it should become. Your drawing guides the composition and the prompt sets the style and details.</p>
+      <form method="POST" action="{{ url_for('generate_sketch') }}" id="sketchForm">
+        <input type="hidden" name="sketch_data" id="sketchDataInput">
+
+        <label for="sketchPrompt">Describe what to make of your sketch</label>
+        <textarea id="sketchPrompt" name="prompt" rows="4" placeholder="turn this into a neon cyberpunk cityscape at night" required></textarea>
+
+        <label for="sketchStyle">Style</label>
+        <select id="sketchStyle" name="style">{% include "_style_options.html" %}</select>
+
+        <button type="submit" class="btn" id="sketchBtn">Generate from sketch</button>
+      </form>
+    </section>
+  </div>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const sketchCanvas = document.getElementById('sketchCanvas');
+  const ctx = sketchCanvas.getContext('2d');
+  const strokeWidth = document.getElementById('strokeWidth');
+
+  function initSketch() {
+    ctx.fillStyle = '#fbfdff';
+    ctx.fillRect(0, 0, sketchCanvas.width, sketchCanvas.height);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0d2a4f';
+  }
+  initSketch();
+
+  let drawing = false, lastX = 0, lastY = 0;
+
+  function sketchPos(e) {
+    const rect = sketchCanvas.getBoundingClientRect();
+    const point = e.touches ? e.touches[0] : e;
+    return {
+      x: (point.clientX - rect.left) * (sketchCanvas.width / rect.width),
+      y: (point.clientY - rect.top) * (sketchCanvas.height / rect.height),
+    };
+  }
+  function startSketch(e) { drawing = true; const p = sketchPos(e); lastX = p.x; lastY = p.y; e.preventDefault(); }
+  function moveSketch(e) {
+    if (!drawing) return;
+    const p = sketchPos(e);
+    ctx.lineWidth = strokeWidth.value;
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    lastX = p.x; lastY = p.y;
+    e.preventDefault();
+  }
+  function endSketch() { drawing = false; }
+
+  sketchCanvas.addEventListener('mousedown', startSketch);
+  sketchCanvas.addEventListener('mousemove', moveSketch);
+  window.addEventListener('mouseup', endSketch);
+  sketchCanvas.addEventListener('touchstart', startSketch, { passive: false });
+  sketchCanvas.addEventListener('touchmove', moveSketch, { passive: false });
+  sketchCanvas.addEventListener('touchend', endSketch);
+
+  document.getElementById('clearSketchBtn').addEventListener('click', initSketch);
+  document.getElementById('sketchForm').addEventListener('submit', function () {
+    document.getElementById('sketchDataInput').value = sketchCanvas.toDataURL('image/png');
+  });
+  armLoadingOverlay('sketchForm', 'sketchBtn', 'Generating…');
+</script>
+{% endblock %}

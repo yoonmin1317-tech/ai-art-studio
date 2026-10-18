@@ -1,0 +1,7 @@
+{% for group_label, values in style_groups %}
+  <optgroup label="{{ group_label }}">
+    {% for value in values %}
+      <option value="{{ value }}" {% if value == default_style %}selected{% endif %}>{{ art_styles[value][0] }}</option>
+    {% endfor %}
+  </optgroup>
+{% endfor %}

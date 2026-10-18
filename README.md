@@ -75,7 +75,7 @@ Notes:
 
 ```
 app.py
-templates/index.html, login.html
+templates/ gallery, create, layers, sketch, login (+ base.html)
 render.yaml                             <- Render deployment config
 migrate_local_gallery_to_firebase.py    <- one-time helper, see above
 .env                                    <- local secrets (never committed)

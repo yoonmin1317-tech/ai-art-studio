@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Layer Lab · AI Art Studio{% endblock %}
+{% block body_class %}theme-lab{% endblock %}
+
+{% block head %}
+<style>
+  body.theme-lab {
+    --bg: #efe7d4; --panel: #fffaf0; --ink: #1a1a1a; --soft: #5b5648; --line: #1a1a1a;
+    --accent: #d8402a; --accent-ink: #fff; --red: #d8402a; --blue: #1f4fbf; --yellow: #f4b400;
+    --danger: #8f1d12; --danger-bg: #fde3dc;
+    --veil: rgba(239,231,212,.96); --zoom-mat: #fffaf0; --zoom-line: #1a1a1a;
+    --font-body: 'Space Grotesk', 'Helvetica Neue', Arial, sans-serif;
+    --font-display: 'Space Grotesk', 'Helvetica Neue', Arial, sans-serif;
+  }
+  body.theme-lab .topnav { border-bottom: 3px solid var(--ink); }
+  body.theme-lab .topnav .brand { font-weight: 700; letter-spacing: .12em; }
+  body.theme-lab .navlinks a { font-weight: 500; }
+  body.theme-lab .navlinks a.on { border-bottom: 3px solid var(--red); }
+
+  .lab { max-width: 1120px; margin: 0 auto; padding: 44px 28px 110px; }
+  .title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 36px; }
+  h1 { margin: 0; font-size: clamp(2.8rem, 8vw, 5.6rem); line-height: .92; font-weight: 700; letter-spacing: -.04em; text-transform: uppercase; }
+  h1 span { color: var(--red); }
+  .blurb { max-width: 340px; margin: 0; color: var(--soft); line-height: 1.55; font-size: .95rem; }
+  .dots { display: flex; gap: 8px; margin-bottom: 18px; }
+  .dots i { width: 18px; height: 18px; display: block; }
+  .dots i:nth-child(1) { background: var(--red); border-radius: 50%; }
+  .dots i:nth-child(2) { background: var(--blue); }
+  .dots i:nth-child(3) { background: var(--yellow); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+
+  .grid > * { min-width: 0; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 36px; align-items: start; }
+  .card { background: var(--panel); border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); padding: 30px; }
+  .card h2 { margin: 0 0 20px; font-size: .78rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+
+  label { display: block; margin-bottom: 8px; font-size: .68rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+  textarea, select {
+    width: 100%; padding: 12px 14px; margin-bottom: 20px; background: #fff; color: var(--ink);
+    border: 2px solid var(--ink); border-radius: 0; font-family: var(--font-body); font-size: 1rem;
+  }
+  textarea { resize: vertical; min-height: 84px; }
+  textarea:focus, select:focus { outline: none; box-shadow: 4px 4px 0 var(--blue); }
+  select {
+    appearance: none; cursor: pointer;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='9'><path d='M1 1l6 6 6-6' stroke='%231a1a1a' stroke-width='2' fill='none'/></svg>");
+    background-repeat: no-repeat; background-position: right 14px center;
+  }
+  .opacity-row { display: flex; justify-content: space-between; align-items: baseline; }
+  .opacity-row span { font-weight: 700; font-size: .9rem; }
+  input[type="range"] { width: 100%; margin: 4px 0 24px; accent-color: var(--red); }
+
+  .btn {
+    width: 100%; padding: 16px; background: var(--red); color: #fff; border: 3px solid var(--ink);
+    box-shadow: 5px 5px 0 var(--ink); font-family: var(--font-body); font-size: .8rem; font-weight: 700;
+    letter-spacing: .18em; text-transform: uppercase; cursor: pointer; transition: transform .12s, box-shadow .12s;
+  }
+  .btn:hover { transform: translate(2px, 2px); box-shadow: 3px 3px 0 var(--ink); }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn.alt { background: var(--blue); }
+  .btn.plain { background: #fff; color: var(--ink); }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; }
+  .actions form { margin: 0; }
+
+  .stack-card { position: relative; }
+  .stage {
+    position: relative; width: 100%; aspect-ratio: 1 / 1; border: 3px solid var(--ink); background: #fff;
+    overflow: hidden; margin-bottom: 22px;
+  }
+  .stage img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
+  .placeholder { position: absolute; inset: 0; mix-blend-mode: multiply; }
+  .placeholder .c1, .placeholder .c2, .placeholder .c3 { position: absolute; }
+  .placeholder .c1 { width: 62%; height: 62%; left: 8%; top: 10%; border-radius: 50%; background: var(--red); opacity: .9; }
+  .placeholder .c2 { width: 54%; height: 54%; left: 34%; top: 30%; background: var(--blue); opacity: .9; }
+  .placeholder .c3 { width: 50%; height: 50%; left: 18%; top: 44%; background: var(--yellow); clip-path: polygon(50% 0, 100% 100%, 0 100%); opacity: .95; }
+  .placeholder-note {
+    position: absolute; left: 14px; bottom: 12px; right: 14px; font-size: .72rem; font-weight: 700;
+    letter-spacing: .14em; text-transform: uppercase; background: #fff; border: 2px solid var(--ink); padding: 8px 10px;
+  }
+
+  .chips { display: grid; gap: 10px; margin-bottom: 20px; }
+  .chip {
+    display: grid; grid-template-columns: 38px 1fr; gap: 12px; align-items: center;
+    border: 2px solid var(--ink); background: #fff; padding: 8px 12px 8px 8px;
+  }
+  .chip b { display: grid; place-items: center; width: 38px; height: 38px; color: #fff; font-size: 1.1rem; }
+  .chip.c0 b { background: var(--red); }
+  .chip.c1 b { background: var(--blue); }
+  .chip.c2 b { background: var(--yellow); color: var(--ink); }
+  .chip div { font-size: .82rem; line-height: 1.35; }
+  .chip small { display: block; margin-top: 2px; color: var(--soft); font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; }
+
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .card { box-shadow: 5px 5px 0 var(--ink); padding: 22px; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="lab">
+  <div class="title-row">
+    <div>
+      <div class="dots"><i></i><i></i><i></i></div>
+      <h1>Layer<br><span>Lab</span></h1>
+    </div>
+    <p class="blurb">Build one image from many. Generate a layer, then add another on top. Each new layer blends over everything beneath it.</p>
+  </div>
+
+  {% include "_flashes.html" %}
+
+  <div class="grid">
+    <section class="card">
+      <h2>{{ 'Add the next layer' if draft_layers else 'Start the first layer' }}</h2>
+      <form method="POST" action="{{ url_for('add_layer') }}" id="layerForm">
+        <label for="layerPrompt">{{ 'Next layer prompt' if draft_layers else 'First layer prompt' }}</label>
+        <textarea id="layerPrompt" name="prompt" rows="3" placeholder="a flock of birds silhouetted against the sky" required></textarea>
+
+        <label for="layerStyle">Style for this layer</label>
+        <select id="layerStyle" name="style">{% include "_style_options.html" %}</select>
+
+        {% if draft_layers %}
+          <div class="opacity-row">
+            <label for="layerOpacity">Opacity (how much shows through)</label>
+            <span id="opacityValue">55%</span>
+          </div>
+          <input type="range" id="layerOpacity" name="opacity" min="10" max="100" value="55">
+        {% else %}
+          <input type="hidden" name="opacity" value="100">
+        {% endif %}
+
+        <button type="submit" class="btn" id="addLayerBtn">{{ 'Add layer' if draft_layers else 'Start layered piece' }}</button>
+      </form>
+    </section>
+
+    <section class="card stack-card">
+      <h2>The stack{% if draft_layers %} · {{ draft_layers|length }} layer{{ 's' if draft_layers|length != 1 }}{% endif %}</h2>
+      <div class="stage">
+        {% if draft_preview %}
+          <img src="{{ draft_preview }}" alt="Current layered composition"
+               data-title="Layered composition in progress" data-medium="Draft" onclick="openZoom(this)">
+        {% else %}
+          <div class="placeholder"><div class="c1"></div><div class="c2"></div><div class="c3"></div></div>
+          <div class="placeholder-note">Your composition builds up here</div>
+        {% endif %}
+      </div>
+
+      {% if draft_layers %}
+        <div class="chips">
+          {% for layer in draft_layers %}
+            <div class="chip c{{ loop.index0 % 3 }}">
+              <b>{{ loop.index }}</b>
+              <div>{{ layer.prompt }}<small>{{ layer.style_label }}{% if not loop.first %} · {{ (layer.opacity * 100)|round|int }}% opacity{% endif %}</small></div>
+            </div>
+          {% endfor %}
+        </div>
+        <div class="actions">
+          <form method="POST" action="{{ url_for('save_layers') }}">
+            <button type="submit" class="btn alt">Save to gallery</button>
+          </form>
+          <form method="POST" action="{{ url_for('discard_layers') }}" onsubmit="return confirm('Discard this layered composition?');">
+            <button type="submit" class="btn plain">Discard</button>
+          </form>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  armLoadingOverlay('layerForm', 'addLayerBtn', 'Generating layer…');
+  const opacitySlider = document.getElementById('layerOpacity');
+  const opacityValue = document.getElementById('opacityValue');
+  if (opacitySlider && opacityValue) {
+    opacitySlider.addEventListener('input', function () { opacityValue.textContent = opacitySlider.value + '%'; });
+  }
+</script>
+{% endblock %}

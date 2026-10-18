@@ -256,7 +256,7 @@ def record_generation() -> None:
         _usage_ref().set({"count": firestore.Increment(1)}, merge=True)
 
 
-def check_generation_allowed():
+def check_generation_allowed(back: str = "index"):
     """Return a redirect response if generating isn't allowed right now, else None."""
     try:
         if daily_limit_reached():
@@ -265,11 +265,16 @@ def check_generation_allowed():
                 "Please try again tomorrow (resets at midnight UTC).",
                 "error",
             )
-            return redirect(url_for("index"))
+            return redirect(url_for(back))
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not check the daily usage limit: {exc}", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for(back))
     return None
+
+
+@app.context_processor
+def inject_globals():
+    return {"auth_enabled": bool(APP_PASSWORD)}
 
 
 @app.before_request
@@ -465,25 +470,38 @@ def index():
     except Exception as exc:  # noqa: BLE001
         gallery = []
         firebase_error = str(exc)
+    return render_template("gallery.html", gallery=gallery, firebase_error=firebase_error)
 
+
+def studio_context() -> dict:
+    return {
+        "art_styles": ART_STYLES,
+        "style_groups": STYLE_GROUPS,
+        "style_descriptions": {key: desc for key, (_, desc) in ART_STYLES.items()},
+        "default_style": DEFAULT_STYLE,
+    }
+
+
+@app.route("/create", methods=["GET"])
+def create_page():
+    return render_template("create.html", **studio_context())
+
+
+@app.route("/layers", methods=["GET"])
+def layers_page():
     draft_layers = get_draft_layers()
     draft_preview = None
     if draft_layers:
         composite_bytes = compose_layers(draft_layers)
         draft_preview = "data:image/png;base64," + base64.b64encode(composite_bytes).decode("ascii")
-
     return render_template(
-        "index.html",
-        gallery=gallery,
-        firebase_error=firebase_error,
-        art_styles=ART_STYLES,
-        style_groups=STYLE_GROUPS,
-        style_descriptions={key: desc for key, (_, desc) in ART_STYLES.items()},
-        default_style=DEFAULT_STYLE,
-        draft_layers=draft_layers,
-        draft_preview=draft_preview,
-        auth_enabled=bool(APP_PASSWORD),
+        "layers.html", draft_layers=draft_layers, draft_preview=draft_preview, **studio_context()
     )
+
+
+@app.route("/sketch", methods=["GET"])
+def sketch_page():
+    return render_template("sketch.html", **studio_context())
 
 
 @app.route("/generate", methods=["POST"])
@@ -495,9 +513,9 @@ def generate():
 
     if not prompt:
         flash("Please enter a prompt.", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("create_page"))
 
-    blocked = check_generation_allowed()
+    blocked = check_generation_allowed("create_page")
     if blocked:
         return blocked
 
@@ -505,7 +523,7 @@ def generate():
         image_bytes = generate_image(prompt, style)
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not generate image: {exc}", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("create_page"))
 
     try:
         record_generation()
@@ -526,19 +544,19 @@ def generate_sketch():
 
     if not prompt:
         flash("Please enter a prompt for your sketch.", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("sketch_page"))
 
     if "," not in sketch_data:
         flash("No sketch was captured -- try drawing something first.", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("sketch_page"))
 
     try:
         sketch_bytes = base64.b64decode(sketch_data.split(",", 1)[1])
     except (ValueError, base64.binascii.Error):
         flash("Could not read the sketch. Try again.", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("sketch_page"))
 
-    blocked = check_generation_allowed()
+    blocked = check_generation_allowed("sketch_page")
     if blocked:
         return blocked
 
@@ -546,7 +564,7 @@ def generate_sketch():
         image_bytes = generate_image_from_sketch(prompt, style, sketch_bytes)
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not generate image from sketch: {exc}", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("sketch_page"))
 
     try:
         record_generation()
@@ -573,9 +591,9 @@ def add_layer():
 
     if not prompt:
         flash("Please enter a prompt for the layer.", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("layers_page"))
 
-    blocked = check_generation_allowed()
+    blocked = check_generation_allowed("layers_page")
     if blocked:
         return blocked
 
@@ -583,7 +601,7 @@ def add_layer():
         image_bytes = generate_image(prompt, style)
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not generate layer: {exc}", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("layers_page"))
 
     try:
         record_generation()
@@ -597,7 +615,7 @@ def add_layer():
         "prompt": prompt,
         "style_label": ART_STYLES[style][0],
     })
-    return redirect(url_for("index"))
+    return redirect(url_for("layers_page"))
 
 
 @app.route("/save-layers", methods=["POST"])
@@ -605,7 +623,7 @@ def save_layers():
     layers = get_draft_layers()
     if not layers:
         flash("There are no layers to save yet.", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("layers_page"))
 
     composite_bytes = compose_layers(layers)
     combined_prompt = " + ".join(layer["prompt"] for layer in layers)
@@ -625,7 +643,7 @@ def save_layers():
 @app.route("/discard-layers", methods=["POST"])
 def discard_layers():
     LAYER_DRAFTS.pop(session.pop("draft_id", None), None)
-    return redirect(url_for("index"))
+    return redirect(url_for("layers_page"))
 
 
 @app.route("/rename/<item_id>", methods=["POST"])

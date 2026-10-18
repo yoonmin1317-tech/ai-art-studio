@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}AI Art Studio{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500;600&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  /* Every page sets these variables in its own theme block. */
+  :root {
+    --bg: #f4f4f1; --panel: #fff; --ink: #151515; --soft: #6d6d68; --line: #dcdcd7;
+    --accent: #151515; --accent-ink: #fff; --danger: #a12d2d; --danger-bg: #fbeeee;
+    --veil: rgba(244,244,241,.96); --zoom-mat: #fff; --zoom-line: #111;
+    --font-body: 'Inter', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    --font-display: 'Cormorant Garamond', Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: var(--font-body);
+    color: var(--ink);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---- navigation ---- */
+  .topnav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding: 18px 32px;
+    position: relative;
+    z-index: 5;
+  }
+  .topnav .brand {
+    color: var(--ink);
+    text-decoration: none;
+    font-size: .72rem;
+    font-weight: 500;
+    letter-spacing: .3em;
+    text-transform: uppercase;
+  }
+  .navlinks { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
+  .navlinks a {
+    color: var(--soft);
+    text-decoration: none;
+    font-size: .68rem;
+    font-weight: 500;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    padding: 6px 0;
+    border-bottom: 1px solid transparent;
+    transition: color .2s, border-color .2s;
+  }
+  .navlinks a:hover { color: var(--ink); }
+  .navlinks a.on { color: var(--ink); border-bottom-color: var(--ink); }
+  .navlinks form { margin: 0; }
+  .navlinks .leave {
+    background: none; border: 0; padding: 6px 0; cursor: pointer;
+    color: var(--soft); font: inherit; font-size: .68rem; font-weight: 500;
+    letter-spacing: .2em; text-transform: uppercase;
+  }
+  .navlinks .leave:hover { color: var(--ink); }
+
+  .error {
+    margin: 0 0 22px;
+    padding: 14px 16px;
+    background: var(--danger-bg);
+    border: 1px solid rgba(161,45,45,.28);
+    color: var(--danger);
+    font-size: .85rem;
+    font-family: var(--font-body);
+    white-space: pre-wrap;
+  }
+
+  /* ---- loading overlay ---- */
+  #loading {
+    position: fixed; inset: 0; z-index: 100; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    background: var(--veil); backdrop-filter: blur(4px);
+    text-align: center; padding: 24px; color: var(--ink);
+  }
+  #loading.show { display: flex; }
+  .spinner {
+    width: 40px; height: 40px; margin-bottom: 26px; border-radius: 50%;
+    border: 1px solid var(--line); border-top-color: var(--ink);
+    animation: spin .9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading h2 { margin: 0 0 10px; font-size: .8rem; font-weight: 500; letter-spacing: .24em; text-transform: uppercase; }
+  #loading p { margin: 0; font-family: var(--font-display); font-style: italic; font-size: 1.15rem; color: var(--soft); }
+
+  /* ---- zoom viewer ---- */
+  #zoom-layer { position: fixed; inset: 0; z-index: 300; }
+  .zoom-backdrop {
+    position: absolute; inset: 0; background: var(--veil); backdrop-filter: blur(6px);
+    opacity: 0; transition: opacity .45s ease; cursor: zoom-out;
+  }
+  #zoom-layer.open .zoom-backdrop { opacity: 1; }
+  .zoom-img {
+    position: absolute; object-fit: cover; background: #fff; cursor: zoom-out;
+    box-shadow: 0 0 0 0 var(--zoom-mat), 0 0 0 0 var(--zoom-line), 0 0 0 rgba(0,0,0,0);
+    transition: left .5s cubic-bezier(.2,.8,.2,1), top .5s cubic-bezier(.2,.8,.2,1),
+                width .5s cubic-bezier(.2,.8,.2,1), height .5s cubic-bezier(.2,.8,.2,1), box-shadow .5s ease;
+  }
+  #zoom-layer.open .zoom-img {
+    box-shadow: 0 0 0 16px var(--zoom-mat), 0 0 0 17px var(--zoom-line), 0 40px 90px rgba(0,0,0,.3);
+  }
+  .zoom-caption {
+    position: absolute; left: 0; right: 0; text-align: center; padding: 0 24px;
+    opacity: 0; transform: translateY(8px); pointer-events: none;
+    transition: opacity .4s ease .15s, transform .4s ease .15s;
+  }
+  #zoom-layer.open .zoom-caption { opacity: 1; transform: none; }
+  .zoom-caption .zt { font-family: var(--font-display); font-weight: 600; font-size: 1.6rem; margin: 0 0 6px; color: var(--ink); }
+  .zoom-caption .zm { font-size: .68rem; letter-spacing: .18em; text-transform: uppercase; color: var(--soft); margin: 0 0 8px; }
+  .zoom-caption .zp { font-family: var(--font-display); font-style: italic; font-size: 1.05rem; color: var(--soft); max-width: 640px; margin: 0 auto; }
+  .zoom-hint {
+    position: absolute; top: 22px; right: 28px; font-size: .62rem; letter-spacing: .22em;
+    text-transform: uppercase; color: var(--soft); opacity: 0; transition: opacity .4s ease .2s;
+  }
+  #zoom-layer.open .zoom-hint { opacity: 1; }
+
+  @media (max-width: 720px) {
+    .topnav { padding: 16px 18px; }
+    .navlinks { gap: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .zoom-img, .zoom-backdrop, .zoom-caption { transition-duration: .01s; transition-delay: 0s; }
+  }
+</style>
+{% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <h2>Creating your art</h2>
+    <p>This usually takes 10–30 seconds. Please don't close the page.</p>
+  </div>
+
+  <nav class="topnav">
+    <a class="brand" href="{{ url_for('index') }}">AI Art Studio</a>
+    <div class="navlinks">
+      <a href="{{ url_for('index') }}" class="{{ 'on' if request.endpoint == 'index' }}">Gallery</a>
+      <a href="{{ url_for('create_page') }}" class="{{ 'on' if request.endpoint == 'create_page' }}">Single Piece</a>
+      <a href="{{ url_for('layers_page') }}" class="{{ 'on' if request.endpoint == 'layers_page' }}">Layered Canvas</a>
+      <a href="{{ url_for('sketch_page') }}" class="{{ 'on' if request.endpoint == 'sketch_page' }}">Sketch</a>
+      {% if auth_enabled %}
+        <form method="POST" action="{{ url_for('logout') }}"><button type="submit" class="leave">Leave</button></form>
+      {% endif %}
+    </div>
+  </nav>
+
+  {% block content %}{% endblock %}
+
+<script>
+  const loading = document.getElementById('loading');
+
+  function armLoadingOverlay(formId, btnId, busyText) {
+    const form = document.getElementById(formId);
+    const btn = document.getElementById(btnId);
+    if (!form || !btn) return;
+    const originalText = btn.textContent;
+    form.addEventListener('submit', function () {
+      loading.classList.add('show');
+      btn.disabled = true;
+      btn.textContent = busyText;
+    });
+    window.addEventListener('pageshow', function () {
+      loading.classList.remove('show');
+      btn.disabled = false;
+      btn.textContent = originalText;
+    });
+  }
+
+  // ---- zoom viewer: a piece grows from where it hangs to centre stage ----
+  const zoom = { layer: null, img: null, source: null, closing: false };
+
+  function setRect(el, r) {
+    el.style.left = r.left + 'px';
+    el.style.top = r.top + 'px';
+    el.style.width = r.width + 'px';
+    el.style.height = r.height + 'px';
+  }
+
+  function openZoom(srcImg) {
+    if (!srcImg || zoom.layer) return;
+    const figure = srcImg.closest('.piece');
+    const titleInput = figure && figure.querySelector('.label-title');
+    const meta = {
+      title: (titleInput && titleInput.value) || srcImg.dataset.title || srcImg.alt || 'Untitled',
+      medium: (figure && figure.dataset.medium) || srcImg.dataset.medium || '',
+      date: (figure && figure.dataset.date) || '',
+      prompt: (figure && figure.dataset.prompt) || '',
+    };
+
+    const from = srcImg.getBoundingClientRect();
+    const layer = document.createElement('div');
+    layer.id = 'zoom-layer';
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'zoom-backdrop';
+    backdrop.addEventListener('click', closeZoom);
+
+    const img = document.createElement('img');
+    img.className = 'zoom-img';
+    img.src = srcImg.currentSrc || srcImg.src;
+    img.alt = meta.title;
+    setRect(img, from);
+    img.addEventListener('click', closeZoom);
+
+    const caption = document.createElement('div');
+    caption.className = 'zoom-caption';
+    const t = document.createElement('p'); t.className = 'zt'; t.textContent = meta.title;
+    const m = document.createElement('p'); m.className = 'zm';
+    m.textContent = [meta.medium, meta.date].filter(Boolean).join(' · ');
+    caption.append(t, m);
+    if (meta.prompt && meta.prompt !== meta.title) {
+      const p = document.createElement('p'); p.className = 'zp'; p.textContent = '“' + meta.prompt + '”';
+      caption.append(p);
+    }
+
+    const hint = document.createElement('div');
+    hint.className = 'zoom-hint';
+    hint.textContent = 'Click or press Esc to close';
+
+    layer.append(backdrop, img, caption, hint);
+    document.body.appendChild(layer);
+    document.body.style.overflow = 'hidden';
+    srcImg.style.visibility = 'hidden';
+
+    const captionRoom = 130;
+    const sideMargin = window.innerWidth < 600 ? 36 : 110;
+    const size = Math.max(160, Math.min(window.innerWidth - sideMargin, window.innerHeight - captionRoom - 90, 880));
+    const left = (window.innerWidth - size) / 2;
+    const top = Math.max(40, (window.innerHeight - size - captionRoom) / 2);
+    caption.style.top = (top + size + 42) + 'px';
+
+    Object.assign(zoom, { layer, img, source: srcImg, closing: false });
+
+    void img.offsetWidth;  // flush styles so the grow animation starts from the piece's spot
+    layer.classList.add('open');
+    setRect(img, { left: left, top: top, width: size, height: size });
+  }
+
+  function closeZoom() {
+    if (!zoom.layer || zoom.closing) return;
+    zoom.closing = true;
+    const layer = zoom.layer;
+    layer.classList.remove('open');
+    setRect(zoom.img, zoom.source.getBoundingClientRect());
+    setTimeout(function () {
+      zoom.source.style.visibility = '';
+      layer.remove();
+      document.body.style.overflow = '';
+      zoom.layer = zoom.img = zoom.source = null;
+      zoom.closing = false;
+    }, 520);
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeZoom();
+  });
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
