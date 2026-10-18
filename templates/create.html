@@ -37,6 +37,7 @@
     color: var(--ink); font-family: var(--font-display); font-size: 1.7rem; line-height: 1.3;
     padding: 6px 0 14px; margin-bottom: 44px; resize: none; transition: border-color .25s;
   }
+  textarea.small { font-family: var(--font-body); font-size: 1rem; font-weight: 300; line-height: 1.6; }
   textarea::placeholder { color: #5d584e; font-style: italic; }
   textarea:focus, select:focus { outline: none; border-bottom-color: var(--accent); }
   select {
@@ -72,6 +73,10 @@
   <form method="POST" action="{{ url_for('generate') }}" id="genForm">
     <label for="prompt">Your idea</label>
     <textarea id="prompt" name="prompt" rows="2" placeholder="a lighthouse on a stormy cliff at dusk" required></textarea>
+
+    <label for="description">About this piece <span style="opacity:.6;letter-spacing:.1em;">(optional)</span></label>
+    <textarea id="description" name="description" class="small" rows="2" maxlength="600"
+              placeholder="A few words for the label on the wall"></textarea>
 
     <label for="style">Style</label>
     <select id="style" name="style">{% include "_style_options.html" %}</select>

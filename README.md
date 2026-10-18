@@ -34,6 +34,14 @@ python app.py
 
 Open http://127.0.0.1:5000
 
+### Claiming pieces made before accounts existed
+
+Older pieces show "Studio archive" and only admins can edit them. After you create your account, run this once to put your name on all of them:
+
+```bash
+python assign_legacy_pieces.py yourusername
+```
+
 ### Migrating older local images
 
 If you made pieces before images moved into Firestore, run this once. It's safe to re-run, and your local files stay as a backup:
@@ -52,9 +60,13 @@ python migrate_local_gallery_to_firebase.py
 
 The site is a Flask app, so it can run on any host. These steps use [Render](https://render.com), which deploys straight from GitHub. `render.yaml` already describes the service.
 
-**Protect your OpenAI bill.** Every generation spends your credits, so a deployed site needs both settings below:
-- `APP_PASSWORD`: visitors must enter it before they can see anything. If you leave it unset, the site is open to everyone.
+**Accounts.** Everyone signs in with their own username and password. Passwords are stored hashed in Firestore, and each piece shows who made it. These settings control access:
+- `APP_PASSWORD`: the **invite code** needed to create an account. Share it only with people you want to let in. If you leave it unset, anyone with the link can sign up.
+- `ADMIN_USERS`: comma-separated usernames (for example `yourname`) who can edit or delete anyone's work and clear the whole collection. Everyone else can only change their own pieces.
+
+**Protect your OpenAI bill.** Every generation spends your credits, so two caps apply:
 - `DAILY_LIMIT`: the most successful generations per day across the whole site (default 20, `0` turns the cap off).
+- `DAILY_USER_LIMIT`: the most per person per day (default 8). Admins aren't limited by this one.
 
 Steps:
 
@@ -62,7 +74,8 @@ Steps:
 2. On Render: **New > Blueprint**, connect the GitHub repo, and apply `render.yaml`.
 3. When asked, set the secret values:
    - `OPENAI_API_KEY`: your OpenAI key.
-   - `APP_PASSWORD`: a long password to share with the people you want to let in.
+   - `APP_PASSWORD`: your invite code.
+   - `ADMIN_USERS`: your own username (create your account on the site first, then set this and redeploy).
 4. Open the new service's **Environment > Secret Files** and add a file named `serviceAccountKey.json`. Paste in the full contents of your Firebase service account key.
 5. Deploy. Render gives you a public `https://...onrender.com` link.
 
@@ -75,9 +88,10 @@ Notes:
 
 ```
 app.py
-templates/ gallery, create, layers, sketch, login (+ base.html)
+templates/ gallery, create, layers, sketch, auth (+ base.html)
 render.yaml                             <- Render deployment config
 migrate_local_gallery_to_firebase.py    <- one-time helper, see above
+assign_legacy_pieces.py                 <- one-time helper: credit old pieces to a user
 .env                                    <- local secrets (never committed)
 serviceAccountKey.json                  <- Firebase key (never committed)
 requirements.txt

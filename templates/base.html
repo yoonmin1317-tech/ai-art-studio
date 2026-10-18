@@ -66,6 +66,10 @@
     letter-spacing: .2em; text-transform: uppercase;
   }
   .navlinks .leave:hover { color: var(--ink); }
+  .navlinks .who {
+    color: var(--ink); font-size: .68rem; font-weight: 500; letter-spacing: .14em; padding: 5px 12px;
+    border: 1px solid var(--line); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
 
   .error {
     margin: 0 0 22px;
@@ -119,6 +123,7 @@
   #zoom-layer.open .zoom-caption { opacity: 1; transform: none; }
   .zoom-caption .zt { font-family: var(--font-display); font-weight: 600; font-size: 1.6rem; margin: 0 0 6px; color: var(--ink); }
   .zoom-caption .zm { font-size: .68rem; letter-spacing: .18em; text-transform: uppercase; color: var(--soft); margin: 0 0 8px; }
+  .zoom-caption .zd { font-size: .95rem; line-height: 1.6; color: var(--ink); max-width: 560px; margin: 0 auto 10px; }
   .zoom-caption .zp { font-family: var(--font-display); font-style: italic; font-size: 1.05rem; color: var(--soft); max-width: 640px; margin: 0 auto; }
   .zoom-hint {
     position: absolute; top: 22px; right: 28px; font-size: .62rem; letter-spacing: .22em;
@@ -151,8 +156,9 @@
       <a href="{{ url_for('create_page') }}" class="{{ 'on' if request.endpoint == 'create_page' }}">Single Piece</a>
       <a href="{{ url_for('layers_page') }}" class="{{ 'on' if request.endpoint == 'layers_page' }}">Layered Canvas</a>
       <a href="{{ url_for('sketch_page') }}" class="{{ 'on' if request.endpoint == 'sketch_page' }}">Sketch</a>
-      {% if auth_enabled %}
-        <form method="POST" action="{{ url_for('logout') }}"><button type="submit" class="leave">Leave</button></form>
+      {% if me %}
+        <span class="who">{{ me }}</span>
+        <form method="POST" action="{{ url_for('logout') }}"><button type="submit" class="leave">Sign out</button></form>
       {% endif %}
     </div>
   </nav>
@@ -198,7 +204,10 @@
       medium: (figure && figure.dataset.medium) || srcImg.dataset.medium || '',
       date: (figure && figure.dataset.date) || '',
       prompt: (figure && figure.dataset.prompt) || '',
+      creator: (figure && figure.dataset.creator) || '',
     };
+    const descBox = figure && figure.querySelector('.label-desc');
+    meta.description = (descBox && descBox.value) || (figure && figure.dataset.description) || '';
 
     const from = srcImg.getBoundingClientRect();
     const layer = document.createElement('div');
@@ -219,8 +228,12 @@
     caption.className = 'zoom-caption';
     const t = document.createElement('p'); t.className = 'zt'; t.textContent = meta.title;
     const m = document.createElement('p'); m.className = 'zm';
-    m.textContent = [meta.medium, meta.date].filter(Boolean).join(' · ');
+    m.textContent = [meta.creator ? 'by ' + meta.creator : '', meta.medium, meta.date].filter(Boolean).join(' · ');
     caption.append(t, m);
+    if (meta.description) {
+      const d = document.createElement('p'); d.className = 'zd'; d.textContent = meta.description;
+      caption.append(d);
+    }
     if (meta.prompt && meta.prompt !== meta.title) {
       const p = document.createElement('p'); p.className = 'zp'; p.textContent = '“' + meta.prompt + '”';
       caption.append(p);
@@ -235,7 +248,7 @@
     document.body.style.overflow = 'hidden';
     srcImg.style.visibility = 'hidden';
 
-    const captionRoom = 130;
+    const captionRoom = 170;
     const sideMargin = window.innerWidth < 600 ? 36 : 110;
     const size = Math.max(160, Math.min(window.innerWidth - sideMargin, window.innerHeight - captionRoom - 90, 880));
     const left = (window.innerWidth - size) / 2;

@@ -68,6 +68,27 @@
     font-family: inherit; font-size: .6rem; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; cursor: pointer;
   }
   .title-form.dirty .rename-save { display: inline-block; }
+  .label-name {
+    margin: 0; padding: 2px 0; font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .label-desc {
+    width: 100%; margin: 6px 0 0; padding: 4px 0; border: 0; border-bottom: 1px solid transparent; border-radius: 0;
+    background: transparent; resize: none; overflow: hidden; font-family: var(--font-body); font-size: .8rem; line-height: 1.5;
+    color: var(--soft);
+  }
+  textarea.label-desc:hover { border-bottom-color: var(--line); }
+  textarea.label-desc:focus { outline: none; border-bottom-color: var(--ink); color: var(--ink); }
+  .desc-text { margin: 6px 0 0; font-size: .8rem; line-height: 1.5; color: var(--soft); overflow-wrap: anywhere; }
+  .byline { margin: 4px 0 0; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+  .byline a { color: var(--ink); font-weight: 500; text-decoration: none; border-bottom: 1px solid var(--line); }
+  .byline a:hover { border-bottom-color: var(--ink); }
+  .filter-bar {
+    display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;
+    margin: 0 0 40px; padding: 12px 16px; border: 1px solid var(--line); background: #fff;
+    font-size: .74rem; letter-spacing: .1em; text-transform: uppercase;
+  }
+  .filter-bar a { color: var(--ink); }
   .label-meta { margin: 4px 0 0; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
   .label-actions { margin-top: 8px; display: flex; gap: 14px; opacity: 0; transition: opacity .2s; }
   .piece:hover .label-actions, .piece:focus-within .label-actions { opacity: 1; }
@@ -106,39 +127,58 @@
 
   <section class="collection">
     <div class="collection-header">
-      <h2>On view<span class="count">{{ gallery|length }}</span></h2>
-      {% if gallery %}
+      <h2>{{ 'Work by ' ~ by_name if by else 'On view' }}<span class="count">{{ gallery|length }}</span></h2>
+      {% if is_admin and gallery and not by %}
         <form method="POST" action="{{ url_for('clear_gallery') }}" onsubmit="return confirm('Clear the entire collection? This cannot be undone.');">
           <button type="submit" class="ghost-btn">Clear collection</button>
         </form>
       {% endif %}
     </div>
 
+    {% if by %}
+      <div class="filter-bar">
+        <span>Showing only {{ by_name }}'s work</span>
+        <a href="{{ url_for('index') }}">Show everyone ({{ total }})</a>
+      </div>
+    {% endif %}
+
     {% if not gallery %}
-      <div class="empty-state">The walls are bare. <a href="{{ url_for('create_page') }}">Create your first piece.</a></div>
+      <div class="empty-state">{% if by %}Nothing here yet.{% else %}The walls are bare. <a href="{{ url_for('create_page') }}">Create your first piece.</a>{% endif %}</div>
     {% else %}
       <div class="wall">
         {% for item in gallery %}
           <figure class="piece size-{{ item.size }} frame-{{ item.frame }}"
                   data-medium="{{ item.style_label }}" data-date="{{ item.created_display }}"
-                  data-prompt="{{ item.prompt }}">
+                  data-prompt="{{ item.prompt }}" data-creator="{{ item.creator or '' }}"
+                  data-description="{{ item.description }}">
             <div class="frame" onclick="openZoom(this.querySelector('img'))">
               <div class="mat">
                 <img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy">
               </div>
             </div>
             <figcaption class="label">
-              <form method="POST" action="{{ url_for('rename_item', item_id=item.id) }}" class="title-form">
-                <input type="text" name="title" value="{{ item.title }}" maxlength="120"
-                       class="label-title" placeholder="Untitled" autocomplete="off" aria-label="Title">
-                <button type="submit" class="rename-save">Save title</button>
-              </form>
+              {% if item.can_edit %}
+                <form method="POST" action="{{ url_for('rename_item', item_id=item.id) }}" class="title-form">
+                  <input type="text" name="title" value="{{ item.title }}" maxlength="120"
+                         class="label-title" placeholder="Untitled" autocomplete="off" aria-label="Title">
+                  <p class="byline">by {% if item.creator %}<a href="{{ url_for('index', by=item.creator_id) }}">{{ item.creator }}</a>{% else %}Studio archive{% endif %}</p>
+                  <textarea name="description" class="label-desc" rows="1" maxlength="600"
+                            placeholder="Add a description…" aria-label="Description">{{ item.description }}</textarea>
+                  <button type="submit" class="rename-save">Save changes</button>
+                </form>
+              {% else %}
+                <p class="label-name">{{ item.title }}</p>
+                <p class="byline">by {% if item.creator %}<a href="{{ url_for('index', by=item.creator_id) }}">{{ item.creator }}</a>{% else %}Studio archive{% endif %}</p>
+                {% if item.description %}<p class="desc-text">{{ item.description }}</p>{% endif %}
+              {% endif %}
               <p class="label-meta">{{ item.style_label }} · {{ item.created_display }}</p>
               <div class="label-actions">
                 <a href="{{ item.image_url }}" download target="_blank" rel="noopener">Download</a>
-                <form method="POST" action="{{ url_for('delete_item', item_id=item.id) }}" onsubmit="return confirm('Remove this piece?');">
-                  <button type="submit">Remove</button>
-                </form>
+                {% if item.can_edit %}
+                  <form method="POST" action="{{ url_for('delete_item', item_id=item.id) }}" onsubmit="return confirm('Remove this piece?');">
+                    <button type="submit">Remove</button>
+                  </form>
+                {% endif %}
               </div>
             </figcaption>
           </figure>
@@ -151,12 +191,19 @@
 
 {% block scripts %}
 <script>
+  function growField(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
   document.querySelectorAll('.title-form').forEach(function (form) {
-    const input = form.querySelector('.label-title');
-    const original = input.value;
-    input.addEventListener('input', function () {
-      form.classList.toggle('dirty', input.value !== original);
-    });
+    const title = form.querySelector('.label-title');
+    const desc = form.querySelector('.label-desc');
+    const original = [title.value, desc ? desc.value : ''];
+    function check() {
+      form.classList.toggle('dirty', title.value !== original[0] || (desc && desc.value !== original[1]));
+    }
+    title.addEventListener('input', check);
+    if (desc) {
+      growField(desc);
+      desc.addEventListener('input', function () { growField(desc); check(); });
+    }
   });
 </script>
 {% endblock %}

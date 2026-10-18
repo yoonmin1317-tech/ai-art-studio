@@ -58,8 +58,9 @@
   .btn:disabled { opacity: .55; cursor: not-allowed; }
   .btn.alt { background: var(--blue); }
   .btn.plain { background: #fff; color: var(--ink); }
-  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; }
+  .actions { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 8px; }
   .actions form { margin: 0; }
+  .save-form textarea { min-height: 64px; margin-bottom: 14px; }
 
   .stack-card { position: relative; }
   .stage {
@@ -154,7 +155,9 @@
           {% endfor %}
         </div>
         <div class="actions">
-          <form method="POST" action="{{ url_for('save_layers') }}">
+          <form method="POST" action="{{ url_for('save_layers') }}" class="save-form">
+            <label for="saveDescription">About this piece (optional)</label>
+            <textarea id="saveDescription" name="description" rows="2" maxlength="600" placeholder="A few words for the label on the wall"></textarea>
             <button type="submit" class="btn alt">Save to gallery</button>
           </form>
           <form method="POST" action="{{ url_for('discard_layers') }}" onsubmit="return confirm('Discard this layered composition?');">

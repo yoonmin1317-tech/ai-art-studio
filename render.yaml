@@ -18,5 +18,9 @@ services:
         generateValue: true
       - key: DAILY_LIMIT
         value: "20"
+      - key: DAILY_USER_LIMIT
+        value: "8"
+      - key: ADMIN_USERS
+        sync: false
       - key: FIREBASE_CREDENTIALS_PATH
         value: /etc/secrets/serviceAccountKey.json

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ 'Create account' if mode == 'register' else 'Sign in' }} · AI Art Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --wall: #f4f4f1; --ink: #151515; --soft: #6d6d68; --line: #dcdcd7; --danger: #a12d2d; --danger-bg: #fbeeee; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+    font-family: 'Inter', -apple-system, Arial, sans-serif; color: var(--ink); background: var(--wall);
+    -webkit-font-smoothing: antialiased;
+  }
+  .card { width: 100%; max-width: 420px; background: #fff; border: 1px solid var(--line); padding: 44px 38px 38px; }
+  .head { text-align: center; }
+  .eyebrow { margin: 0 0 14px; font-size: .66rem; font-weight: 500; letter-spacing: .36em; text-transform: uppercase; color: var(--soft); }
+  h1 { margin: 0 0 14px; font-weight: 300; font-size: 1.6rem; letter-spacing: .14em; text-transform: uppercase; }
+  p.sub { margin: 0 0 26px; color: var(--soft); font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-size: 1.15rem; }
+  .switch { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 28px; }
+  .switch a {
+    flex: 1; text-align: center; padding: 12px 6px 14px; margin-bottom: -1px; text-decoration: none; color: var(--soft);
+    font-size: .66rem; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; border-bottom: 1px solid transparent;
+  }
+  .switch a.on { color: var(--ink); border-bottom-color: var(--ink); }
+  label { display: block; font-weight: 500; font-size: .66rem; letter-spacing: .16em; text-transform: uppercase; color: var(--soft); margin-bottom: 8px; }
+  input { width: 100%; padding: 12px 14px; border: 1px solid var(--line); background: #fff; border-radius: 0; font-size: .95rem; font-family: inherit; color: var(--ink); margin-bottom: 20px; }
+  input:focus { outline: none; border-color: var(--ink); }
+  .hint { margin: -12px 0 20px; font-size: .74rem; color: var(--soft); line-height: 1.5; }
+  button { width: 100%; padding: 14px; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: #fff; font-family: inherit; font-size: .7rem; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; cursor: pointer; }
+  button:hover { background: #3a3a3a; border-color: #3a3a3a; }
+  .error { margin-bottom: 20px; padding: 12px 14px; background: var(--danger-bg); border: 1px solid rgba(161,45,45,.25); color: var(--danger); font-size: .85rem; }
+  .invite { border-top: 1px solid var(--line); padding-top: 22px; margin-top: 6px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <p class="eyebrow">Private Viewing</p>
+      <h1>AI Art Studio</h1>
+      <p class="sub">{{ 'Join the studio to make and show your work.' if mode == 'register' else 'Welcome back. Sign in to continue.' }}</p>
+    </div>
+
+    <div class="switch">
+      <a href="{{ url_for('login') }}" class="{{ 'on' if mode == 'login' }}">Sign in</a>
+      <a href="{{ url_for('register') }}" class="{{ 'on' if mode == 'register' }}">Create account</a>
+    </div>
+
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+    {% if mode == 'register' %}
+      <form method="POST" action="{{ url_for('register') }}" autocomplete="off">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" value="{{ form.username }}" required autofocus
+               minlength="3" maxlength="24" pattern="[A-Za-z0-9_\-]{3,24}" autocapitalize="off" spellcheck="false">
+        <p class="hint">3 to 24 characters: letters, numbers, - and _. This name is shown on your work.</p>
+
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
+        <p class="hint">At least 8 characters.</p>
+
+        <label for="confirm">Confirm password</label>
+        <input type="password" id="confirm" name="confirm" required minlength="8" autocomplete="new-password">
+
+        {% if needs_invite %}
+          <div class="invite">
+            <label for="invite">Invite code</label>
+            <input type="password" id="invite" name="invite" required autocomplete="off">
+            <p class="hint">Ask the person who shared this site with you.</p>
+          </div>
+        {% endif %}
+
+        <button type="submit">Create account</button>
+      </form>
+    {% else %}
+      <form method="POST" action="{{ url_for('login') }}">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" value="{{ form.username }}" required autofocus
+               autocapitalize="off" spellcheck="false" autocomplete="username">
+
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" required autocomplete="current-password">
+
+        <button type="submit">Sign in</button>
+      </form>
+    {% endif %}
+  </div>
+</body>
+</html>

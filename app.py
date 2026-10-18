@@ -4,17 +4,21 @@ import hashlib
 import hmac
 import io
 import os
+import re
+import time
 import urllib.request
 import uuid
 
 import firebase_admin
 from dotenv import load_dotenv
 from firebase_admin import credentials, firestore
+from google.api_core.exceptions import AlreadyExists
 from flask import (
     Flask, Response, abort, flash, redirect, render_template, request, session, url_for,
 )
 from openai import OpenAI
 from PIL import Image
+from werkzeug.security import check_password_hash, generate_password_hash
 
 load_dotenv()
 
@@ -27,13 +31,23 @@ app.config.update(
     SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")),
 )
 
-# When set, every page requires this password (see the login gate below).
-# Leave it unset for local development.
+# Invite code required to create an account. Leave it unset to allow open
+# sign-ups (fine locally; on a public site it lets anyone spend your credits).
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 
-# Max successful generations per day across the whole site (protects your
-# OpenAI bill). 0 disables the cap.
+# Usernames (comma-separated) allowed to edit/delete anyone's work and to clear
+# the whole collection.
+ADMIN_USERS = {u.strip().lower() for u in os.environ.get("ADMIN_USERS", "").split(",") if u.strip()}
+
+# Max successful generations per day across the whole site, and per person
+# (protects your OpenAI bill). 0 disables a cap. Admins skip the per-person cap.
 DAILY_LIMIT = int(os.environ.get("DAILY_LIMIT", "20"))
+DAILY_USER_LIMIT = int(os.environ.get("DAILY_USER_LIMIT", "8"))
+
+USERS_COLLECTION = "users"
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,24}$")
+MIN_PASSWORD_LENGTH = 8
+MAX_DESCRIPTION_LENGTH = 600
 
 GALLERY_COLLECTION = "gallery"
 IMAGES_COLLECTION = "gallery_images"  # compressed image bytes, one doc per piece
@@ -223,8 +237,12 @@ def compress_image(png_bytes: bytes) -> bytes:
     raise RuntimeError("Could not compress the image small enough to store.")
 
 
-def save_piece(image_bytes: bytes, title: str, prompt: str, style: str, style_label: str) -> None:
-    """Store a finished piece: image bytes in one doc, metadata in another."""
+def save_piece(
+    image_bytes: bytes, title: str, prompt: str, style: str, style_label: str,
+    description: str = "",
+) -> None:
+    """Store a finished piece for the signed-in user: image bytes in one doc,
+    metadata (including who made it) in another."""
     db = get_db()
     data = compress_image(image_bytes)
     doc_ref = db.collection(GALLERY_COLLECTION).document()
@@ -234,6 +252,9 @@ def save_piece(image_bytes: bytes, title: str, prompt: str, style: str, style_la
         "prompt": prompt,
         "style": style,
         "style_label": style_label,
+        "description": description,
+        "creator_id": session.get("uid", ""),
+        "creator": session.get("display", ""),
         "created": firestore.SERVER_TIMESTAMP,
         "created_display": datetime.datetime.now().strftime("%b %d, %Y %I:%M %p"),
     })
@@ -244,63 +265,186 @@ def _usage_ref():
     return get_db().collection(USAGE_COLLECTION).document(today)
 
 
-def daily_limit_reached() -> bool:
-    if DAILY_LIMIT <= 0:
-        return False
-    snap = _usage_ref().get()
-    return (snap.to_dict() or {}).get("count", 0) >= DAILY_LIMIT
+def daily_limit_message(uid: str):
+    """Return a user-facing message if today's cap is hit for the site or for
+    this person, else None."""
+    if DAILY_LIMIT <= 0 and DAILY_USER_LIMIT <= 0:
+        return None
+    usage = _usage_ref().get().to_dict() or {}
+    if DAILY_LIMIT > 0 and usage.get("count", 0) >= DAILY_LIMIT:
+        return (
+            f"The site's daily limit of {DAILY_LIMIT} generations has been reached. "
+            "Please try again tomorrow (resets at midnight UTC)."
+        )
+    mine = (usage.get("by_user") or {}).get(uid, 0)
+    if DAILY_USER_LIMIT > 0 and uid not in ADMIN_USERS and mine >= DAILY_USER_LIMIT:
+        return (
+            f"You've used your {DAILY_USER_LIMIT} generations for today. "
+            "Please come back tomorrow (resets at midnight UTC)."
+        )
+    return None
 
 
-def record_generation() -> None:
-    if DAILY_LIMIT > 0:
-        _usage_ref().set({"count": firestore.Increment(1)}, merge=True)
+def record_generation(uid: str) -> None:
+    if DAILY_LIMIT > 0 or DAILY_USER_LIMIT > 0:
+        _usage_ref().set(
+            {"count": firestore.Increment(1), "by_user": {uid: firestore.Increment(1)}},
+            merge=True,
+        )
 
 
 def check_generation_allowed(back: str = "index"):
     """Return a redirect response if generating isn't allowed right now, else None."""
     try:
-        if daily_limit_reached():
-            flash(
-                f"The daily limit of {DAILY_LIMIT} generations has been reached. "
-                "Please try again tomorrow (resets at midnight UTC).",
-                "error",
-            )
-            return redirect(url_for(back))
+        message = daily_limit_message(session.get("uid", ""))
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not check the daily usage limit: {exc}", "error")
+        return redirect(url_for(back))
+    if message:
+        flash(message, "error")
         return redirect(url_for(back))
     return None
 
 
+# ---- accounts ----
+_FAILED_ATTEMPTS: dict = {}  # throttle key -> recent failure timestamps (in memory)
+MAX_FAILURES = 8
+FAILURE_WINDOW = 600  # seconds
+
+
+def client_ip() -> str:
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    return (forwarded.split(",")[0].strip() if forwarded else request.remote_addr) or "unknown"
+
+
+def _recent_failures(key: str) -> list:
+    now = time.time()
+    recent = [t for t in _FAILED_ATTEMPTS.get(key, []) if now - t < FAILURE_WINDOW]
+    _FAILED_ATTEMPTS[key] = recent
+    return recent
+
+
+def throttled(*keys: str) -> bool:
+    return any(len(_recent_failures(k)) >= MAX_FAILURES for k in keys)
+
+
+def record_failure(*keys: str) -> None:
+    for k in keys:
+        _recent_failures(k).append(time.time())
+
+
+def current_uid() -> str:
+    return session.get("uid", "")
+
+
+def is_admin() -> bool:
+    return current_uid() in ADMIN_USERS
+
+
+def can_edit(piece: dict) -> bool:
+    return bool(current_uid()) and (is_admin() or piece.get("creator_id") == current_uid())
+
+
+def clean_description(raw: str) -> str:
+    return " ".join(raw.split())[:MAX_DESCRIPTION_LENGTH]
+
+
 @app.context_processor
 def inject_globals():
-    return {"auth_enabled": bool(APP_PASSWORD)}
+    return {
+        "me": session.get("display", ""),
+        "my_uid": current_uid(),
+        "is_admin": is_admin(),
+        "needs_invite": bool(APP_PASSWORD),
+    }
 
 
 @app.before_request
 def require_login():
-    if not APP_PASSWORD:
-        return None
-    if request.endpoint in ("login", "static") or session.get("authed"):
+    if request.endpoint in ("login", "register", "static") or current_uid():
         return None
     return redirect(url_for("login"))
+
+
+def start_session(uid: str, display: str) -> None:
+    session.clear()  # drop anything left over from a previous user
+    session["uid"] = uid
+    session["display"] = display
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    error = None
+    form = {"username": "", "invite": ""}
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        confirm = request.form.get("confirm", "")
+        invite = request.form.get("invite", "")
+        form["username"] = username
+        ip_key = f"reg:{client_ip()}"
+
+        if throttled(ip_key):
+            error = "Too many attempts. Please wait a few minutes and try again."
+        elif APP_PASSWORD and not hmac.compare_digest(invite.encode(), APP_PASSWORD.encode()):
+            record_failure(ip_key)
+            error = "That invite code isn't right."
+        elif not USERNAME_RE.match(username):
+            error = "Usernames are 3 to 24 characters: letters, numbers, - and _ only."
+        elif len(password) < MIN_PASSWORD_LENGTH:
+            error = f"Choose a password of at least {MIN_PASSWORD_LENGTH} characters."
+        elif password != confirm:
+            error = "The two passwords don't match."
+        else:
+            uid = username.lower()
+            try:
+                get_db().collection(USERS_COLLECTION).document(uid).create({
+                    "username": username,
+                    "password_hash": generate_password_hash(password, method="pbkdf2:sha256"),
+                    "created": firestore.SERVER_TIMESTAMP,
+                })
+            except AlreadyExists:
+                error = "That username is already taken."
+            except Exception as exc:  # noqa: BLE001
+                error = f"Could not create the account: {exc}"
+            else:
+                start_session(uid, username)
+                return redirect(url_for("index"))
+    return render_template("auth.html", mode="register", error=error, form=form)
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = None
+    form = {"username": ""}
     if request.method == "POST":
-        attempt = request.form.get("password", "")
-        if hmac.compare_digest(attempt.encode(), APP_PASSWORD.encode()):
-            session["authed"] = True
-            return redirect(url_for("index"))
-        error = "That password isn't right."
-    return render_template("login.html", error=error)
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        form["username"] = username
+        uid = username.lower()
+        keys = (f"login-ip:{client_ip()}", f"login-user:{uid}")
+
+        if throttled(*keys):
+            error = "Too many failed attempts. Please wait a few minutes and try again."
+        else:
+            try:
+                snap = get_db().collection(USERS_COLLECTION).document(uid).get() if USERNAME_RE.match(username) else None
+                user = snap.to_dict() if snap is not None and snap.exists else None
+            except Exception as exc:  # noqa: BLE001
+                user = None
+                error = f"Could not reach the account database: {exc}"
+            else:
+                if user and check_password_hash(user["password_hash"], password):
+                    start_session(uid, user.get("username", username))
+                    return redirect(url_for("index"))
+                record_failure(*keys)
+                error = "Incorrect username or password."
+    return render_template("auth.html", mode="login", error=error, form=form)
 
 
 @app.route("/logout", methods=["POST"])
 def logout():
-    session.pop("authed", None)
+    session.clear()
     return redirect(url_for("login"))
 
 
@@ -401,6 +545,8 @@ def load_gallery() -> list:
         data = doc.to_dict()
         data["id"] = doc.id
         data.setdefault("title", data.get("prompt", "Untitled"))
+        data.setdefault("description", "")
+        data["can_edit"] = can_edit(data)
         # Stable per piece (derived from its id) so a piece keeps the same
         # frame and size as new work is added to the wall.
         h = int(hashlib.md5(doc.id.encode()).hexdigest(), 16)
@@ -470,7 +616,17 @@ def index():
     except Exception as exc:  # noqa: BLE001
         gallery = []
         firebase_error = str(exc)
-    return render_template("gallery.html", gallery=gallery, firebase_error=firebase_error)
+
+    by = request.args.get("by", "").strip().lower()
+    total = len(gallery)
+    by_name = ""
+    if by:
+        gallery = [g for g in gallery if g.get("creator_id") == by]
+        by_name = gallery[0].get("creator", by) if gallery else by
+    return render_template(
+        "gallery.html", gallery=gallery, firebase_error=firebase_error,
+        by=by, by_name=by_name, total=total,
+    )
 
 
 def studio_context() -> dict:
@@ -526,8 +682,11 @@ def generate():
         return redirect(url_for("create_page"))
 
     try:
-        record_generation()
-        save_piece(image_bytes, prompt, prompt, style, ART_STYLES[style][0])
+        record_generation(current_uid())
+        save_piece(
+            image_bytes, prompt, prompt, style, ART_STYLES[style][0],
+            clean_description(request.form.get("description", "")),
+        )
     except Exception as exc:  # noqa: BLE001
         flash(f"Generated the image but could not save it to Firebase: {exc}", "error")
 
@@ -567,9 +726,10 @@ def generate_sketch():
         return redirect(url_for("sketch_page"))
 
     try:
-        record_generation()
+        record_generation(current_uid())
         save_piece(
-            image_bytes, prompt, prompt, style, f"{ART_STYLES[style][0]} (from sketch)"
+            image_bytes, prompt, prompt, style, f"{ART_STYLES[style][0]} (from sketch)",
+            clean_description(request.form.get("description", "")),
         )
     except Exception as exc:  # noqa: BLE001
         flash(f"Generated the image but could not save it to Firebase: {exc}", "error")
@@ -604,7 +764,7 @@ def add_layer():
         return redirect(url_for("layers_page"))
 
     try:
-        record_generation()
+        record_generation(current_uid())
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not record usage: {exc}", "error")
 
@@ -632,6 +792,7 @@ def save_layers():
         save_piece(
             composite_bytes, combined_prompt, combined_prompt, "layered",
             f"Layered composition ({len(layers)} layers)",
+            clean_description(request.form.get("description", "")),
         )
         LAYER_DRAFTS.pop(session.pop("draft_id", None), None)
     except Exception as exc:  # noqa: BLE001
@@ -648,22 +809,38 @@ def discard_layers():
 
 @app.route("/rename/<item_id>", methods=["POST"])
 def rename_item(item_id):
-    title = request.form.get("title", "").strip() or "Untitled"
+    """Update a piece's title and description (its maker or an admin only)."""
+    title = request.form.get("title", "").strip()[:120] or "Untitled"
     try:
-        get_db().collection(GALLERY_COLLECTION).document(item_id).update({"title": title})
+        doc_ref = get_db().collection(GALLERY_COLLECTION).document(item_id)
+        snap = doc_ref.get()
+        if not snap.exists:
+            abort(404)
+        if not can_edit(snap.to_dict()):
+            abort(403)
+        update = {"title": title}
+        if "description" in request.form:
+            update["description"] = clean_description(request.form["description"])
+        doc_ref.update(update)
     except Exception as exc:  # noqa: BLE001
-        flash(f"Could not rename item: {exc}", "error")
+        if hasattr(exc, "code") and exc.code in (403, 404):
+            raise
+        flash(f"Could not save changes: {exc}", "error")
     return redirect(url_for("index"))
 
 
 @app.route("/delete/<item_id>", methods=["POST"])
 def delete_item(item_id):
+    """Remove a piece (its maker or an admin only)."""
     try:
         db = get_db()
         doc_ref = db.collection(GALLERY_COLLECTION).document(item_id)
         doc = doc_ref.get()
         if doc.exists:
-            filename = doc.to_dict().get("filename")
+            data = doc.to_dict()
+            if not can_edit(data):
+                abort(403)
+            filename = data.get("filename")
             if filename:
                 try:
                     os.remove(os.path.join(GALLERY_DIR, filename))
@@ -672,12 +849,17 @@ def delete_item(item_id):
             db.collection(IMAGES_COLLECTION).document(item_id).delete()
             doc_ref.delete()
     except Exception as exc:  # noqa: BLE001
+        if hasattr(exc, "code") and exc.code in (403, 404):
+            raise
         flash(f"Could not delete item: {exc}", "error")
     return redirect(url_for("index"))
 
 
 @app.route("/clear", methods=["POST"])
 def clear_gallery():
+    """Wipe the whole collection (admins only)."""
+    if not is_admin():
+        abort(403)
     try:
         db = get_db()
         for doc in db.collection(GALLERY_COLLECTION).stream():
