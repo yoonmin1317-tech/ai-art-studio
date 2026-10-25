@@ -34,6 +34,8 @@ python app.py
 
 Open http://127.0.0.1:5000
 
+If the page shows an empty 403 error, macOS's AirPlay Receiver is using port 5000. Run `PORT=5001 python app.py` and open http://127.0.0.1:5001 instead.
+
 ### Claiming pieces made before accounts existed
 
 Older pieces show "Studio archive" and only admins can edit them. After you create your account, run this once to put your name on all of them:
@@ -55,6 +57,11 @@ python migrate_local_gallery_to_firebase.py
 - Each piece's **metadata** (title, prompt, style, date) is a document in the Firestore `gallery` collection.
 - Its **image** is stored as a compressed WebP (kept under Firestore's 1 MiB document limit) in the `gallery_images` collection, and served at `/image/<id>`.
 - A `usage` collection holds one counter per day, used for the daily generation cap.
+
+## What makes it different
+
+- **Curated exhibitions.** Admins (listed in `ADMIN_USERS`) open the **Curate** page to set the current exhibition's title and statement. It's announced on the home page and at the top of every creation page, and every new work is hung in it and stays in it. Opening the next exhibition starts a new one without moving earlier works. The gallery can be filtered by exhibition.
+- **The sketch is kept.** When a piece is made from a drawing, the drawing is stored with it. Open the piece and a slider compares the original sketch with the finished work, so visitors see the human step as well as the result.
 
 ## Deploying to Render
 

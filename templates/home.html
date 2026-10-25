@@ -16,6 +16,9 @@
   .band-head h2 { font-size: clamp(2rem, 4vw, 3.2rem); }
   .hang { padding: 0 0 20px; }
   .hang .wall { gap: 90px 76px; }
+  .callbox { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; align-items: end; }
+  .callbox-title { font-size: clamp(2.6rem, 7vw, 6rem); }
+  @media (max-width: 860px) { .callbox { grid-template-columns: 1fr; } }
   .nothing { text-align: center; padding: 70px 0; }
 
   .rooms { border-top: 1px solid var(--ink); }
@@ -45,7 +48,7 @@
 {% block content %}
 <section class="poster">
   <div class="poster-top">
-    <p class="eyebrow">Exhibition No. 01 — On now</p>
+    <p class="eyebrow">Exhibition No. {{ exhibition.number }} — On now</p>
     <p class="eyebrow">Free admission · Open daily</p>
   </div>
   <h1 class="display"><span>Made by machine,</span><span>shaped by <em>hand.</em></span></h1>
@@ -54,6 +57,20 @@
     <div><span class="num">{{ works }}</span><span class="eyebrow">Works on view</span></div>
     <div><span class="num">{{ artists }}</span><span class="eyebrow">Artists exhibiting</span></div>
     <a class="btn" href="{{ url_for('index') }}">Enter the collection</a>
+  </div>
+</section>
+
+<section class="band">
+  <div class="band-head">
+    <h2 class="display">The current call</h2>
+    <span class="eyebrow">Exhibition No. {{ exhibition.number }}</span>
+  </div>
+  <div class="callbox">
+    <p class="display callbox-title"><em>{{ exhibition.title }}</em></p>
+    <div>
+      <p class="lede">{{ exhibition.statement }}</p>
+      <p style="margin-top:26px;"><a class="btn accent" href="{{ url_for('create_page') }}">Make something for it</a></p>
+    </div>
   </div>
 </section>
 
@@ -69,7 +86,8 @@
           <figure class="piece size-{{ item.size }} frame-{{ item.frame }}"
                   data-medium="{{ item.style_label }}" data-date="{{ item.created_display }}"
                   data-prompt="{{ item.prompt }}" data-creator="{{ item.creator or '' }}"
-                  data-description="{{ item.description }}" data-title="{{ item.title }}">
+                  data-description="{{ item.description }}" data-title="{{ item.title }}"
+                  data-exhibition="{% if item.exhibition %}Exhibition No. {{ item.exhibition }}{% endif %}" data-sketch="{{ item.sketch_url or '' }}">
             <div class="frame" onclick="openZoom(this.querySelector('img'))">
               <div class="mat"><img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy"></div>
             </div>
@@ -77,7 +95,9 @@
               <div class="tomb-top"><span>No. {{ '%03d'|format(item.no) }}</span><span>{{ item.year }}</span></div>
               <p class="artist">{{ item.creator or 'Studio archive' }}</p>
               <p class="work">{{ item.title }}</p>
+              {% if item.exhibition %}<p class="ex">Exhibition No. {{ item.exhibition }}{% if item.exhibition_title %} · {{ item.exhibition_title }}{% endif %}</p>{% endif %}
               <p class="medium">{{ item.style_label }}</p>
+              {% if item.sketch_url %}<p class="drawn">Drawn first. Open it to compare the sketch.</p>{% endif %}
             </figcaption>
           </figure>
         {% endfor %}

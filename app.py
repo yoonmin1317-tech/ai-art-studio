@@ -64,8 +64,20 @@ USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,24}$")
 MIN_PASSWORD_LENGTH = 8
 MAX_DESCRIPTION_LENGTH = 600
 
+# The curator's current exhibition (theme) lives in one Firestore document.
+SETTINGS_COLLECTION = "settings"
+EXHIBITION_DOC = "exhibition"
+DEFAULT_EXHIBITION = {
+    "number": 1,
+    "title": "Open Call",
+    "statement": "Make anything you like and hang it under your name. The curator will announce a theme soon.",
+}
+EXHIBITION_CACHE_SECONDS = 60
+_exhibition_cache = {"at": 0.0, "value": None}
+
 GALLERY_COLLECTION = "gallery"
 IMAGES_COLLECTION = "gallery_images"  # compressed image bytes, one doc per piece
+SKETCHES_COLLECTION = "gallery_sketches"  # the drawing a piece was made from
 USAGE_COLLECTION = "usage"  # one doc per day with a generation counter
 
 # Firestore documents are capped at 1 MiB, so images are stored as WebP and
@@ -252,27 +264,62 @@ def compress_image(png_bytes: bytes) -> bytes:
     raise RuntimeError("Could not compress the image small enough to store.")
 
 
+def get_exhibition() -> dict:
+    """The current exhibition (number, title, curator's statement). Cached briefly;
+    falls back to a default so pages never fail because of it."""
+    now = time.time()
+    if _exhibition_cache["value"] is not None and now - _exhibition_cache["at"] < EXHIBITION_CACHE_SECONDS:
+        return _exhibition_cache["value"]
+    value = dict(DEFAULT_EXHIBITION)
+    try:
+        snap = get_db().collection(SETTINGS_COLLECTION).document(EXHIBITION_DOC).get()
+        if snap.exists:
+            data = snap.to_dict()
+            value.update({k: data[k] for k in ("number", "title", "statement") if k in data})
+    except Exception:  # noqa: BLE001
+        pass
+    _exhibition_cache.update(at=now, value=value)
+    return value
+
+
+def set_exhibition(number: int, title: str, statement: str) -> None:
+    get_db().collection(SETTINGS_COLLECTION).document(EXHIBITION_DOC).set({
+        "number": number, "title": title, "statement": statement,
+        "updated": firestore.SERVER_TIMESTAMP,
+    })
+    _exhibition_cache["value"] = None
+
+
 def save_piece(
     image_bytes: bytes, title: str, prompt: str, style: str, style_label: str,
-    description: str = "",
-) -> None:
+    description: str = "", sketch_bytes: bytes = None,
+) -> str:
     """Store a finished piece for the signed-in user: image bytes in one doc,
-    metadata (including who made it) in another."""
+    metadata (including who made it and which exhibition it hangs in) in
+    another, and -- for pieces made from a drawing -- the drawing itself so
+    visitors can compare the two. Returns the new piece's id."""
     db = get_db()
     data = compress_image(image_bytes)
+    exhibition = get_exhibition()
     doc_ref = db.collection(GALLERY_COLLECTION).document()
     db.collection(IMAGES_COLLECTION).document(doc_ref.id).set({"data": data})
+    if sketch_bytes:
+        db.collection(SKETCHES_COLLECTION).document(doc_ref.id).set({"data": compress_image(sketch_bytes)})
     doc_ref.set({
         "title": title,
         "prompt": prompt,
         "style": style,
         "style_label": style_label,
         "description": description,
+        "has_sketch": bool(sketch_bytes),
+        "exhibition": exhibition["number"],
+        "exhibition_title": exhibition["title"],
         "creator_id": session.get("uid", ""),
         "creator": session.get("display", ""),
         "created": firestore.SERVER_TIMESTAMP,
         "created_display": datetime.datetime.now().strftime("%b %d, %Y %I:%M %p"),
     })
+    return doc_ref.id
 
 
 def _usage_ref():
@@ -371,6 +418,7 @@ def inject_globals():
         "my_uid": current_uid(),
         "is_admin": is_admin(),
         "needs_invite": bool(APP_PASSWORD),
+        "exhibition": get_exhibition(),
     }
 
 
@@ -695,6 +743,8 @@ def load_gallery() -> list:
             data["image_url"] = url_for("static", filename=f"gallery/{filename}")
         else:
             data["image_url"] = url_for("serve_image", item_id=doc.id)
+        if data.get("has_sketch"):
+            data["sketch_url"] = url_for("serve_sketch", item_id=doc.id)
         items.append(data)
     # Catalogue numbers run oldest -> newest; items are listed newest first.
     for i, data in enumerate(items):
@@ -704,6 +754,16 @@ def load_gallery() -> list:
         except (KeyError, IndexError):
             data["year"] = ""
     return items
+
+
+@app.route("/sketch-image/<item_id>")
+def serve_sketch(item_id):
+    snap = get_db().collection(SKETCHES_COLLECTION).document(item_id).get()
+    if not snap.exists:
+        abort(404)
+    resp = Response(snap.to_dict()["data"], mimetype="image/webp")
+    resp.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+    return resp
 
 
 @app.route("/image/<item_id>")
@@ -772,6 +832,19 @@ def index():
         gallery = []
         firebase_error = str(exc)
 
+    ex_param = request.args.get("ex", "").strip()
+    ex_sel = int(ex_param) if ex_param.isdigit() else None
+    seen: dict = {}
+    for g in gallery:
+        n = g.get("exhibition")
+        if n is not None:
+            entry = seen.setdefault(n, {"number": n, "title": g.get("exhibition_title", ""), "count": 0})
+            entry["count"] += 1
+    exhibitions = sorted(seen.values(), key=lambda e: -e["number"])
+    ex_title = seen[ex_sel]["title"] if ex_sel in seen else ""
+    if ex_sel is not None:
+        gallery = [g for g in gallery if g.get("exhibition") == ex_sel]
+
     by = request.args.get("by", "").strip().lower()
     total = len(gallery)
     counts: dict = {}
@@ -787,6 +860,7 @@ def index():
     return render_template(
         "gallery.html", gallery=gallery, firebase_error=firebase_error,
         by=by, by_name=by_name, total=total, artist_index=artist_index,
+        exhibitions=exhibitions, ex_sel=ex_sel, ex_title=ex_title,
     )
 
 
@@ -891,6 +965,7 @@ def generate_sketch():
         save_piece(
             image_bytes, prompt, prompt, style, f"{ART_STYLES[style][0]} (from sketch)",
             clean_description(request.form.get("description", "")),
+            sketch_bytes=sketch_bytes,
         )
     except Exception as exc:  # noqa: BLE001
         flash(f"Generated the image but could not save it to Firebase: {exc}", "error")
@@ -968,6 +1043,29 @@ def discard_layers():
     return redirect(url_for("layers_page"))
 
 
+@app.route("/curate", methods=["GET", "POST"])
+def curate():
+    """The curator sets the current exhibition's theme (admins only)."""
+    if not is_admin():
+        abort(403)
+    current = get_exhibition()
+    if request.method == "POST":
+        title = " ".join(request.form.get("title", "").split())[:80] or current["title"]
+        statement = " ".join(request.form.get("statement", "").split())[:500]
+        opening_next = request.form.get("action") == "next"
+        try:
+            number = current["number"] + 1 if opening_next else current["number"]
+            set_exhibition(number, title, statement)
+            flash(
+                f"Exhibition No. {number} is now open: {title}." if opening_next else "Exhibition updated.",
+                "ok",
+            )
+        except Exception as exc:  # noqa: BLE001
+            flash(f"Could not save the exhibition: {exc}", "error")
+        return redirect(url_for("curate"))
+    return render_template("curate.html", current=current)
+
+
 @app.route("/rename/<item_id>", methods=["POST"])
 def rename_item(item_id):
     """Update a piece's title and description (its maker or an admin only)."""
@@ -1008,6 +1106,7 @@ def delete_item(item_id):
                 except OSError:
                     pass
             db.collection(IMAGES_COLLECTION).document(item_id).delete()
+            db.collection(SKETCHES_COLLECTION).document(item_id).delete()
             doc_ref.delete()
     except Exception as exc:  # noqa: BLE001
         if hasattr(exc, "code") and exc.code in (403, 404):
@@ -1031,6 +1130,7 @@ def clear_gallery():
                 except OSError:
                     pass
             db.collection(IMAGES_COLLECTION).document(doc.id).delete()
+            db.collection(SKETCHES_COLLECTION).document(doc.id).delete()
             doc.reference.delete()
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not clear gallery: {exc}", "error")
@@ -1038,4 +1138,5 @@ def clear_gallery():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    # macOS's AirPlay Receiver can occupy port 5000; set PORT=5001 to dodge it.
+    app.run(debug=True, port=int(os.environ.get("PORT", "5000")))

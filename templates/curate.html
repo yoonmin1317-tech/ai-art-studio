@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}The Curator's Desk · AI Art Studio{% endblock %}
+
+{% block head %}
+<style>
+  .desk { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(30px, 6vw, 90px); padding: clamp(36px, 5vw, 70px) var(--pad) 0; align-items: start; }
+  .desk h1 { font-size: clamp(3rem, 7vw, 6rem); margin: 16px 0 24px; }
+  .desk .lede { max-width: 380px; color: #3d3a34; }
+  .live { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--hair); max-width: 380px; }
+  .live .t { font-family: var(--serif); font-style: italic; font-size: 2rem; line-height: 1.05; margin: 8px 0 0; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+  .fine { margin: 26px 0 0; font-size: 13px; color: var(--mute); max-width: 460px; }
+  @media (max-width: 860px) { .desk { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="desk">
+  <aside>
+    <p class="eyebrow">The Curator's Desk</p>
+    <h1 class="display">Set the <em>theme.</em></h1>
+    <p class="lede">Each exhibition has one idea. It's announced on the home page and above every place people make work, and every new work is hung in it.</p>
+    <div class="live">
+      <p class="eyebrow">Now showing · Exhibition No. {{ current.number }}</p>
+      <p class="t">{{ current.title }}</p>
+      <p style="margin-top:14px;"><a class="alink" href="{{ url_for('index', ex=current.number) }}">See this exhibition →</a></p>
+    </div>
+  </aside>
+
+  <form method="POST" action="{{ url_for('curate') }}">
+    {% include "_flashes.html" %}
+    <label class="label" for="title">Exhibition title</label>
+    <input class="input" type="text" id="title" name="title" maxlength="80" value="{{ current.title }}" required placeholder="My street">
+
+    <label class="label" for="statement">Curator's statement <small>(what you're asking people to make)</small></label>
+    <textarea class="textarea" id="statement" name="statement" rows="4" maxlength="500" placeholder="Show us the place you walk through every day, as you've never seen it.">{{ current.statement }}</textarea>
+
+    <div class="actions">
+      <button type="submit" name="action" value="save" class="btn">Save changes</button>
+      <button type="submit" name="action" value="next" class="btn accent" onclick="return confirm('Close Exhibition No. {{ current.number }} and open No. {{ current.number + 1 }} with this title and statement? Works already hung stay in their exhibition.');">Open Exhibition No. {{ current.number + 1 }}</button>
+    </div>
+    <p class="fine"><b>Save changes</b> edits the current exhibition. <b>Open the next exhibition</b> starts a new one: new works are hung there, and the earlier works stay in the exhibition they were made for.</p>
+  </form>
+</section>
+{% endblock %}

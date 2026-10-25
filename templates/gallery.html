@@ -44,7 +44,7 @@
   <div class="head">
     <div>
       <p class="eyebrow">The Collection</p>
-      <h1 class="display">{% if by %}Work by <em>{{ by_name }}</em>{% else %}On the <em>walls</em>{% endif %}</h1>
+      <h1 class="display">{% if by %}Work by <em>{{ by_name }}</em>{% elif ex_sel is not none %}No. {{ ex_sel }}, <em>{{ ex_title }}</em>{% else %}On the <em>walls</em>{% endif %}</h1>
     </div>
     <div class="head-side">
       <p class="eyebrow">{{ gallery|length }} work{{ 's' if gallery|length != 1 }}{% if not by %} · {{ artist_index|length }} artist{{ 's' if artist_index|length != 1 }}{% endif %}</p>
@@ -57,12 +57,22 @@
     </div>
   </div>
 
+  {% if exhibitions %}
+    <nav class="artists" aria-label="Exhibitions">
+      <span class="eyebrow">Exhibitions</span>
+      <a href="{{ url_for('index', by=by or None) }}" class="{{ 'on' if ex_sel is none }}">All</a>
+      {% for e in exhibitions %}
+        <a href="{{ url_for('index', ex=e.number, by=by or None) }}" class="{{ 'on' if ex_sel == e.number }}">No. {{ e.number }} · {{ e.title }}<sup>{{ e.count }}</sup></a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+
   {% if artist_index %}
     <nav class="artists" aria-label="Artists">
       <span class="eyebrow">Artists</span>
-      <a href="{{ url_for('index') }}" class="{{ 'on' if not by }}">All<sup>{{ total }}</sup></a>
+      <a href="{{ url_for('index', ex=ex_sel) }}" class="{{ 'on' if not by }}">All<sup>{{ total }}</sup></a>
       {% for a in artist_index %}
-        <a href="{{ url_for('index', by=a.id) }}" class="{{ 'on' if by == a.id }}">{{ a.name }}<sup>{{ a.count }}</sup></a>
+        <a href="{{ url_for('index', by=a.id, ex=ex_sel) }}" class="{{ 'on' if by == a.id }}">{{ a.name }}<sup>{{ a.count }}</sup></a>
       {% endfor %}
     </nav>
   {% endif %}
@@ -86,7 +96,8 @@
           <figure class="piece size-{{ item.size }} frame-{{ item.frame }}"
                   data-medium="{{ item.style_label }}" data-date="{{ item.created_display }}"
                   data-prompt="{{ item.prompt }}" data-creator="{{ item.creator or '' }}"
-                  data-description="{{ item.description }}" data-title="{{ item.title }}">
+                  data-description="{{ item.description }}" data-title="{{ item.title }}"
+                  data-exhibition="{% if item.exhibition %}Exhibition No. {{ item.exhibition }}{% endif %}" data-sketch="{{ item.sketch_url or '' }}">
             <div class="frame" onclick="openZoom(this.querySelector('img'))">
               <div class="mat"><img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy"></div>
             </div>
@@ -102,7 +113,9 @@
               {% else %}
                 <p class="work">{{ item.title }}</p>
               {% endif %}
+              {% if item.exhibition %}<p class="ex">Exhibition No. {{ item.exhibition }}{% if item.exhibition_title %} · {{ item.exhibition_title }}{% endif %}</p>{% endif %}
               <p class="medium">{{ item.style_label }}</p>
+              {% if item.sketch_url %}<p class="drawn">Drawn first. Open it to compare the sketch.</p>{% endif %}
               {% if not item.can_edit and item.description %}<p class="note">{{ item.description }}</p>{% endif %}
               <div class="actions">
                 <a href="{{ item.image_url }}" download target="_blank" rel="noopener">Download</a>
