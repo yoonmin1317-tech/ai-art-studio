@@ -102,13 +102,13 @@ ART_STYLES = {
     "realistic": (
         "Realistic (photo)",
         "Shot on a 35mm DSLR with a 50mm f/1.8 lens. A candid, unposed documentary "
-        "photograph -- not a portrait session. Available natural light with real "
-        "shadows and slightly blown highlights, shallow depth of field, mild film "
-        "grain, subtle motion blur in the hands. The subject has realistic skin "
-        "texture: visible pores, stray hairs, uneven skin tone, faint blemishes, "
-        "asymmetrical features. Clothes are slightly wrinkled and worn. The "
-        "background is an ordinary real-world location with everyday clutter. "
-        "Imperfect off-center framing, as if taken quickly",
+        "photograph. Available natural light with real shadows and slightly "
+        "blown highlights, mild film grain, imperfect off-center framing, as if "
+        "taken quickly. Show only what the description asks for: never add "
+        "people, faces or animals that it does not mention. If a person is "
+        "described, give them realistic skin texture (pores, stray hairs, "
+        "uneven tone) and slightly wrinkled, worn clothes. Real-world places "
+        "have ordinary everyday detail",
     ),
     "romanticism": (
         "Romanticism",
@@ -679,10 +679,26 @@ def build_prompt(user_prompt: str, style: str) -> str:
     return text
 
 
-def generate_image(user_prompt: str, style: str) -> bytes:
-    """Return raw PNG bytes for the generated image, or raise the last error."""
+def build_scene_prompt(user_prompt: str, style: str) -> str:
+    """Prompt for an empty background scene: the user's words come first, and
+    people or characters appear only if the description asks for them."""
+    if style == "realistic":
+        look = "A realistic photograph with natural light and fine detail"
+    else:
+        look = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[1]
+    return (
+        f"{user_prompt}. {look}. Depict exactly this scene and nothing more. "
+        "Do not add people, figures, faces, animals or characters unless the "
+        "description names them; if it says empty, nobody is in the picture. "
+        "No text or watermarks."
+    )
+
+
+def generate_image(user_prompt: str, style: str, prompt=None) -> bytes:
+    """Return raw PNG bytes for the generated image, or raise the last error.
+    `prompt` replaces the standard style prompt when given."""
     client = get_client()
-    prompt = build_prompt(user_prompt, style)
+    prompt = prompt or build_prompt(user_prompt, style)
     failures = []
 
     for model in MODELS:
@@ -1037,7 +1053,8 @@ def layers_make():
         if kind == "object":
             payload, mime = generate_object(prompt, style, view), "image/png"
         else:
-            scene = Image.open(io.BytesIO(generate_image(prompt, style))).convert("RGB")
+            raw = generate_image(prompt, style, build_scene_prompt(prompt, style))
+            scene = Image.open(io.BytesIO(raw)).convert("RGB")
             buf = io.BytesIO()
             scene.save(buf, format="JPEG", quality=90)
             payload, mime = buf.getvalue(), "image/jpeg"
