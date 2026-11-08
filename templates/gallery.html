@@ -93,7 +93,7 @@
     {% else %}
       <div class="wall">
         {% for item in gallery %}
-          <figure class="piece size-{{ item.size }} frame-{{ item.frame }}"
+          <figure class="piece frame-{{ item.frame }}"
                   data-medium="{{ item.style_label }}" data-date="{{ item.created_display }}"
                   data-prompt="{{ item.prompt }}" data-creator="{{ item.creator or '' }}"
                   data-description="{{ item.description }}" data-title="{{ item.title }}"

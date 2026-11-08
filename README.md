@@ -63,17 +63,20 @@ python migrate_local_gallery_to_firebase.py
 - **Curated exhibitions.** Admins (listed in `ADMIN_USERS`) open the **Curate** page to set the current exhibition's title and statement. It's announced on the home page and at the top of every creation page, and every new work is hung in it and stays in it. Opening the next exhibition starts a new one without moving earlier works. The gallery can be filtered by exhibition.
 - **The sketch is kept.** When a piece is made from a drawing, the drawing is stored with it. Open the piece and a slider compares the original sketch with the finished work, so visitors see the human step as well as the result.
 
-## The Collage Room
+## Layers (the Collage Room)
 
-An object compositor, not a stack of full pages. You build a collage from separate objects and place them over each other:
+An object compositor, not a stack of full pages. You build a collage from separate layers and place them over each other:
 
-- **Describe an object:** the model makes a single cut-out on a transparent background (if it can't give real transparency, the white backdrop is knocked out automatically) and crops it to the subject.
-- **Draw an object:** a clear drawing pad. Only what you draw becomes the object, trimmed to its edges.
+- **One style for every layer.** Pick a style once (all 17 are shown as chips). Everything you generate, objects and scenes alike, uses it, so the collage stays consistent. You can change it any time.
+- **Describe an object:** the model makes a single cut-out on a transparent background (if it can't give real transparency, the white backdrop is knocked out automatically) and crops it to the subject. Optionally choose a view: front, side, three-quarter or from above.
+- **Draw a layer:** a drawing pad with Pen, Marker, Spray, Eraser, Line, Rectangle, Ellipse, Fill, Eyedropper and Text, plus colour, size, opacity and fill-shapes controls. The collage shows faintly underneath, and your drawing lands exactly where you draw it. Only what you draw becomes the layer.
 - **Background:** a solid colour, a generated scene, a drawn background, or plain white.
-- **Arrange:** drag to move, drag a corner to resize, drag the round handle to turn, and use the controls for opacity, flip, forward/back and duplicate. Undo and redo cover every change.
+- **Arrange:** drag to move, drag a corner to resize, drag the round handle to turn, plus opacity, flip, forward/back and duplicate. Undo and redo cover every change.
+- **Flip through layers:** Prev / Next (or the `[` and `]` keys) step through the stack one layer at a time, and **Solo** fades everything else so you can focus.
+- **Unify the whole collage (optional):** redraws the arranged collage as one cohesive picture in the chosen style, so drawn and generated layers match. You compare before and after, and if you keep it, your arrangement is saved alongside it for the sketch-beside-result slider.
 - **Save:** the flattened collage is hung in the gallery, labelled "Collage (N objects)".
 
-Making an object or a scene counts toward the daily generation limits; drawing and arranging are free. A collage that isn't saved is lost when you leave the page (the browser warns you first).
+Making an object, a scene, or a unified version counts toward the daily generation limits; drawing and arranging are free. A collage that isn't saved is lost when you leave the page (the browser warns you first).
 
 ## Deploying to Render
 

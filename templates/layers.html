@@ -1,33 +1,49 @@
 {% extends "base.html" %}
-{% block title %}The Collage Room · AI Art Studio{% endblock %}
+{% block title %}Layers · AI Art Studio{% endblock %}
 
 {% block head %}
 <style>
   [hidden] { display: none !important; }
   .room-head { padding: clamp(36px, 5vw, 70px) var(--pad) 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 30px; flex-wrap: wrap; }
-  .room-head h1 { font-size: clamp(3rem, 8vw, 6.8rem); margin-top: 14px; }
-  .room-head p.lede { max-width: 400px; color: #3d3a34; }
+  .room-head h1 { font-size: clamp(3.4rem, 9vw, 7.4rem); margin-top: 14px; }
+  .room-head p.lede { max-width: 360px; color: #3d3a34; }
 
   .collage { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(28px, 4vw, 64px); padding: clamp(26px, 3.5vw, 48px) var(--pad) 0; margin-top: 26px; border-top: 1px solid var(--ink); align-items: start; }
   .collage > * { min-width: 0; }
 
-  .toolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
-  .tbtn { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; background: var(--white); border: 1px solid var(--ink); color: var(--ink); font: inherit; font-size: 10.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; transition: background .15s, color .15s; border-radius: 0; }
+  .toolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tbtn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 13px; background: var(--white); border: 1px solid var(--ink); color: var(--ink); font: inherit; font-size: 10.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; transition: background .15s, color .15s; border-radius: 0; }
   .tbtn:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
   .tbtn:disabled { opacity: .3; cursor: default; }
+  .tbtn.on { background: var(--ink); color: var(--paper); }
   .toolbar .grow { flex: 1; }
   .toolbar .count { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--mute); }
+
+  .pager { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; padding: 6px; background: var(--white); border: 1px solid var(--ink); }
+  .pager .tbtn { height: 32px; border-color: transparent; }
+  .pager .tbtn:hover:not(:disabled) { border-color: var(--ink); }
+  .pager .where { flex: 1; min-width: 0; text-align: center; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pager .where b { font-weight: 600; margin-right: 8px; letter-spacing: .08em; text-transform: uppercase; font-size: 10.5px; }
+  .pager label.solo { display: inline-flex; align-items: center; gap: 7px; margin: 0 6px 0 4px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); cursor: pointer; white-space: nowrap; }
+  .pager label.solo input { accent-color: var(--ink); margin: 0; }
 
   .desk { background-color: var(--paper-2); background-image: linear-gradient(rgba(17,17,17,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(17,17,17,.05) 1px, transparent 1px); background-size: 26px 26px; padding: clamp(14px, 3vw, 34px); }
   #stage { display: block; width: 100%; max-width: 720px; margin: 0 auto; aspect-ratio: 1 / 1; background: #fff; box-shadow: 0 0 0 1px var(--ink), 10px 12px 0 rgba(17,17,17,.9); touch-action: none; cursor: default; }
   .stage-hint { margin: 14px 0 0; font-size: 12px; color: var(--mute); }
 
+  .block { padding: 0 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--hair); }
+  .block > .eyebrow { margin-bottom: 4px; color: var(--ink); }
+  .block .note { margin: 0 0 12px; font-size: 12.5px; color: var(--mute); }
+  .block .chip-group { margin-bottom: 8px; }
+  .block .chip-group .eyebrow { margin-bottom: 6px; }
+  .block .chip span { padding: 6px 12px; font-size: 12px; }
+  .blurb { font-family: var(--serif); font-style: italic; font-size: 1.15rem; line-height: 1.25; color: var(--mute); margin: 10px 0 0; min-height: 1.3em; }
+
   .tabs { display: flex; border-bottom: 1px solid var(--ink); }
   .tab { flex: 1; padding: 12px 6px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; font: inherit; font-size: 10.5px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: var(--mute); cursor: pointer; }
   .tab.on { color: var(--ink); border-bottom-color: var(--accent); }
   .pane { padding: 22px 0 6px; }
-  .pane .textarea { min-height: 64px; margin-bottom: 18px; }
-  .pane .select { margin-bottom: 18px; }
+  .pane .textarea { min-height: 64px; margin-bottom: 16px; }
   .pane .hint { margin: -4px 0 16px; font-size: 13px; color: var(--mute); }
   .status { min-height: 1.4em; margin: 10px 0 0; font-size: 12.5px; color: var(--mute); }
   .status.bad { color: var(--danger); }
@@ -35,6 +51,7 @@
   .swatches { display: flex; flex-wrap: wrap; gap: 7px; }
   .sw { width: 24px; height: 24px; border: 0; border-radius: 50%; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
   .sw:hover { transform: scale(1.12); }
+  .sw.on { box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 0 0 2px var(--white), 0 0 0 3px var(--ink); }
   input[type="color"] { width: 32px; height: 32px; padding: 0; border: 1px solid var(--ink); border-radius: 50%; background: none; cursor: pointer; overflow: hidden; }
   input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
   input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 50%; }
@@ -50,7 +67,6 @@
   .ib { width: 26px; height: 26px; padding: 0; border: 0; background: transparent; color: var(--mute); display: grid; place-items: center; cursor: pointer; font: inherit; font-size: 13px; }
   .ib:hover:not(:disabled) { color: var(--ink); }
   .ib:disabled { opacity: .25; cursor: default; }
-  .empty-list { padding: 18px 4px; font-size: 13px; color: var(--mute); }
 
   .inspector { margin-top: 18px; padding: 16px 16px 8px; border: 1px solid var(--ink); background: var(--white); }
   .inspector .label { margin-bottom: 2px; }
@@ -63,26 +79,40 @@
   .ctl-buttons .del { margin-left: auto; color: var(--danger); border-color: var(--danger); }
   .ctl-buttons .del:hover { background: var(--danger); color: #fff; }
 
-  .save { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--ink); }
-  .save .input, .save .textarea { margin-bottom: 18px; }
-  .save .textarea { min-height: 58px; }
+  .finish { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--ink); }
+  .unify { padding: 16px; border: 1px dashed var(--ink); margin-bottom: 22px; }
+  .unify p { margin: 0 0 12px; font-size: 13px; color: #3d3a34; }
+  .unify .state { margin: 12px 0 0; font-size: 12.5px; color: var(--accent); }
+  .finish .input, .finish .textarea { margin-bottom: 18px; }
+  .finish .textarea { min-height: 58px; }
 
-  /* drawing pad */
-  .modal { position: fixed; inset: 0; z-index: 250; background: rgba(244,241,234,.96); display: grid; place-items: center; padding: 20px; overflow-y: auto; }
-  .pad-card { width: min(100%, 560px); background: var(--white); border: 1px solid var(--ink); box-shadow: 10px 12px 0 rgba(17,17,17,.9); padding: 18px 18px 20px; }
+  /* modals: drawing pad + unify result */
+  .modal { position: fixed; inset: 0; z-index: 250; background: rgba(244,241,234,.97); display: grid; place-items: start center; padding: 20px; overflow-y: auto; }
+  .pad-card { width: min(100%, 760px); margin: auto; background: var(--white); border: 1px solid var(--ink); box-shadow: 10px 12px 0 rgba(17,17,17,.9); padding: 18px 18px 20px; }
   .pad-card h3 { margin: 0 0 4px; font-family: var(--serif); font-weight: 400; font-size: 2rem; letter-spacing: -.01em; }
-  .pad-card p.sub { margin: 0 0 14px; font-size: 13px; color: var(--mute); }
-  #pad { display: block; width: 100%; aspect-ratio: 1 / 1; touch-action: none; cursor: crosshair; border: 1px solid var(--ink);
-         background-color: #fff; background-image: linear-gradient(45deg, #ececec 25%, transparent 25%, transparent 75%, #ececec 75%), linear-gradient(45deg, #ececec 25%, transparent 25%, transparent 75%, #ececec 75%);
-         background-size: 20px 20px; background-position: 0 0, 10px 10px; }
-  #pad.solid { background-image: none; background-color: #fff; }
-  .pad-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 12px 0; }
-  .pad-tools input[type="range"] { width: 110px; accent-color: var(--ink); margin: 0; }
-  .pad-tools .tbtn.on { background: var(--ink); color: var(--paper); }
-  .pad-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
-  .pad-actions .btn { flex: 1; min-width: 140px; }
+  .pad-card p.sub { margin: 0 0 12px; font-size: 13px; color: var(--mute); }
+  .pad-wrap { position: relative; width: min(100%, 64vh, 640px); aspect-ratio: 1 / 1; margin: 0 auto; border: 1px solid var(--ink);
+              background-color: #fff; background-image: linear-gradient(45deg, #ececec 25%, transparent 25%, transparent 75%, #ececec 75%), linear-gradient(45deg, #ececec 25%, transparent 25%, transparent 75%, #ececec 75%);
+              background-size: 20px 20px; background-position: 0 0, 10px 10px; }
+  .pad-wrap.solid { background-image: none; background-color: #fff; }
+  .pad-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #padUnder { opacity: .38; pointer-events: none; }
+  #pad { touch-action: none; cursor: crosshair; }
+  .tools { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+  .tools .tbtn { height: 34px; padding: 0 11px; }
+  .opts { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin: 12px auto 4px; width: min(100%, 64vh, 640px); }
+  .opts label { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+  .opts input[type="range"] { width: 100px; accent-color: var(--ink); margin: 0; }
+  .opts input[type="checkbox"] { accent-color: var(--ink); margin: 0; }
+  .pad-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .pad-actions .btn { flex: 1; min-width: 150px; }
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 6px 0 4px; }
+  .cmp figure { margin: 0; }
+  .cmp img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border: 1px solid var(--ink); background: #fff; }
+  .cmp figcaption { margin-top: 6px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
 
   @media (max-width: 960px) { .collage { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .cmp { grid-template-columns: 1fr; } .pager .where b { display: none; } }
 </style>
 {% endblock %}
 
@@ -91,9 +121,9 @@
 <section class="room-head">
   <div>
     <p class="eyebrow">Room 02 — The Collage Room</p>
-    <h1 class="display">Compose it from <em>objects.</em></h1>
+    <h1 class="display">Build in <em>layers.</em></h1>
   </div>
-  <p class="lede">Make objects by describing them or drawing them, then place them over each other, over a background, or over a single object. Move, resize, turn and layer them until it looks right.</p>
+  <p class="lede">Place objects over each other, over a background, or over a single object.</p>
 </section>
 
 <section class="collage">
@@ -102,32 +132,51 @@
       <button type="button" class="tbtn" id="undoBtn" disabled>↶ Undo</button>
       <button type="button" class="tbtn" id="redoBtn" disabled>Redo ↷</button>
       <span class="grow"></span>
-      <span class="count" id="objCount">No objects yet</span>
+      <span class="count" id="objCount">No layers yet</span>
+    </div>
+    <div class="pager" aria-label="Flip through layers">
+      <button type="button" class="tbtn" id="prevBtn" title="Previous layer ( [ )" disabled>◀ Prev</button>
+      <div class="where" id="where">Add a layer to begin</div>
+      <button type="button" class="tbtn" id="nextBtn" title="Next layer ( ] )" disabled>Next ▶</button>
+      <label class="solo"><input type="checkbox" id="soloChk"> Solo</label>
     </div>
     <div class="desk"><canvas id="stage" width="1024" height="1024" aria-label="Collage canvas"></canvas></div>
-    <p class="stage-hint">Click an object to select it. Drag to move, drag a corner to resize, drag the round handle to turn it. Arrow keys nudge; Delete removes.</p>
+    <p class="stage-hint">Click a layer to select it. Drag to move, drag a corner to resize, drag the round handle to turn. Use Prev/Next (or [ and ]) to flip through layers; Solo fades the rest so you can focus. Arrow keys nudge; Delete removes.</p>
   </div>
 
   <div>
     {% include "_flashes.html" %}
 
+    <div class="block">
+      <p class="eyebrow">One style for every layer</p>
+      <p class="note">Everything you generate here (objects and scenes) uses this style, so the collage stays consistent.</p>
+      {% with chip_name='cstyle' %}{% include "_style_chips.html" %}{% endwith %}
+      <p class="blurb" id="styleBlurb"></p>
+    </div>
+
     <div class="tabs" role="tablist">
-      <button type="button" class="tab on" data-pane="describe">Describe an object</button>
-      <button type="button" class="tab" data-pane="draw">Draw an object</button>
+      <button type="button" class="tab on" data-pane="describe">Describe</button>
+      <button type="button" class="tab" data-pane="draw">Draw</button>
       <button type="button" class="tab" data-pane="bg">Background</button>
     </div>
 
     <div class="pane" data-pane="describe">
       <label class="label" for="objPrompt">What object?</label>
       <textarea class="textarea" id="objPrompt" rows="2" placeholder="A weathered red bicycle" maxlength="400"></textarea>
-      <label class="label" for="objStyle">Style</label>
-      <select class="select" id="objStyle">{% include "_style_options.html" %}</select>
-      <button type="button" class="btn block" id="makeObjBtn">Make the object →</button>
+      <label class="label">View</label>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="oview" value="" checked><span>Any</span></label>
+        <label class="chip"><input type="radio" name="oview" value="front"><span>Front</span></label>
+        <label class="chip"><input type="radio" name="oview" value="side"><span>Side</span></label>
+        <label class="chip"><input type="radio" name="oview" value="three_quarter"><span>Three-quarter</span></label>
+        <label class="chip"><input type="radio" name="oview" value="top"><span>From above</span></label>
+      </div>
+      <button type="button" class="btn block" id="makeObjBtn" style="margin-top:14px">Make the object →</button>
       <p class="status" id="objStatus" role="status"></p>
     </div>
 
     <div class="pane" data-pane="draw" hidden>
-      <p class="hint">Draw something on a clear pad. Only what you draw becomes the object, trimmed to its edges, so it can sit on top of anything.</p>
+      <p class="hint">Open the pad and draw. You can see the collage faintly underneath, and your drawing lands exactly where you draw it. Only what you draw becomes the layer.</p>
       <button type="button" class="btn block" id="drawObjBtn">Open the drawing pad →</button>
     </div>
 
@@ -137,7 +186,6 @@
       <div class="row"><input type="color" id="bgColor" value="#ece7dc"><div class="swatches" id="bgSwatches"></div></div>
       <label class="label" for="bgPrompt">Or make a scene</label>
       <textarea class="textarea" id="bgPrompt" rows="2" placeholder="An empty street at dusk" maxlength="400"></textarea>
-      <select class="select" id="bgStyle">{% include "_style_options.html" %}</select>
       <div class="row">
         <button type="button" class="btn" id="makeBgBtn">Make the scene</button>
         <button type="button" class="btn line" id="drawBgBtn">Draw a background</button>
@@ -146,11 +194,11 @@
       <p class="status" id="bgStatus" role="status"></p>
     </div>
 
-    <div class="sec-head"><h3>Objects</h3><span class="eyebrow">Top of the stack first</span></div>
+    <div class="sec-head"><h3>Layers</h3><span class="eyebrow">Top of the stack first</span></div>
     <ul class="objs" id="objList"></ul>
 
     <div class="inspector" id="inspector" hidden>
-      <p class="label" id="inspName">Selected object</p>
+      <p class="label" id="inspName">Selected layer</p>
       <div class="ctl"><span class="k">Opacity</span><input type="range" id="opRange" min="5" max="100" value="100"><output id="opOut">100%</output></div>
       <div class="ctl"><span class="k">Size</span><input type="range" id="sizeRange" min="4" max="150" value="40"><output id="sizeOut">40%</output></div>
       <div class="ctl"><span class="k">Turn</span><input type="range" id="rotRange" min="-180" max="180" value="0"><output id="rotOut">0°</output></div>
@@ -163,34 +211,83 @@
       </div>
     </div>
 
-    <form class="save" method="POST" action="{{ url_for('save_collage') }}" id="saveForm">
-      <input type="hidden" name="collage_data" id="collageData">
-      <input type="hidden" name="parts" id="collageParts">
-      <label class="label" for="collageTitle">Title <small>(optional)</small></label>
-      <input class="input" type="text" id="collageTitle" name="title" maxlength="120" placeholder="Untitled collage">
-      <label class="label" for="collageNote">A note for the wall label <small>(optional)</small></label>
-      <textarea class="textarea" id="collageNote" name="description" rows="2" maxlength="600" placeholder="A few words about the piece"></textarea>
-      <button type="submit" class="btn accent block" id="saveBtn">Hang this work in the collection →</button>
-    </form>
+    <div class="finish">
+      <div class="unify">
+        <p class="eyebrow" style="color:var(--ink);margin-bottom:6px">Make it one style</p>
+        <p>Drawn layers and generated layers can look different. This redraws the whole collage as one cohesive picture in the style chosen above, keeping every position. It uses one generation, and you can compare before you keep it.</p>
+        <button type="button" class="btn line small" id="unifyBtn">Unify the whole collage</button>
+        <p class="state" id="unifyState" hidden></p>
+        <p class="status" id="unifyStatus" role="status"></p>
+      </div>
+
+      <form method="POST" action="{{ url_for('save_collage') }}" id="saveForm">
+        <input type="hidden" name="collage_data" id="collageData">
+        <input type="hidden" name="parts" id="collageParts">
+        <input type="hidden" name="original_data" id="originalData">
+        <input type="hidden" name="unified_style" id="unifiedStyle">
+        <label class="label" for="collageTitle">Title <small>(optional)</small></label>
+        <input class="input" type="text" id="collageTitle" name="title" maxlength="120" placeholder="Untitled collage">
+        <label class="label" for="collageNote">A note for the wall label <small>(optional)</small></label>
+        <textarea class="textarea" id="collageNote" name="description" rows="2" maxlength="600" placeholder="A few words about the piece"></textarea>
+        <button type="submit" class="btn accent block" id="saveBtn">Hang this work in the collection →</button>
+      </form>
+    </div>
   </div>
 </section>
 
 <div class="modal" id="padModal" hidden role="dialog" aria-modal="true" aria-label="Drawing pad">
   <div class="pad-card">
-    <h3 id="padTitle">Draw an object</h3>
-    <p class="sub" id="padSub">Draw on the clear pad. Anything you leave blank stays transparent.</p>
-    <canvas id="pad" width="768" height="768"></canvas>
-    <div class="pad-tools">
-      <button type="button" class="tbtn on" id="padBrush">Brush</button>
-      <button type="button" class="tbtn" id="padEraser">Eraser</button>
+    <h3 id="padTitle">Draw a layer</h3>
+    <p class="sub" id="padSub">Anything you leave blank stays transparent.</p>
+    <div class="tools" id="padTools">
+      <button type="button" class="tbtn on" data-tool="pen">Pen</button>
+      <button type="button" class="tbtn" data-tool="marker">Marker</button>
+      <button type="button" class="tbtn" data-tool="spray">Spray</button>
+      <button type="button" class="tbtn" data-tool="eraser">Eraser</button>
+      <button type="button" class="tbtn" data-tool="line">Line</button>
+      <button type="button" class="tbtn" data-tool="rect">Rectangle</button>
+      <button type="button" class="tbtn" data-tool="ellipse">Ellipse</button>
+      <button type="button" class="tbtn" data-tool="fill">Fill</button>
+      <button type="button" class="tbtn" data-tool="eyedrop">Eyedropper</button>
+      <button type="button" class="tbtn" data-tool="text">Text</button>
+    </div>
+    <div class="pad-wrap" id="padWrap">
+      <canvas id="padUnder" width="768" height="768"></canvas>
+      <canvas id="pad" width="768" height="768"></canvas>
+    </div>
+    <div class="opts">
       <input type="color" id="padColor" value="#1d1d1f" aria-label="Colour">
-      <input type="range" id="padSize" min="2" max="60" value="10" aria-label="Brush size">
+      <div class="swatches" id="padSwatches"></div>
+    </div>
+    <div class="opts">
+      <label>Size <input type="range" id="padSize" min="1" max="80" value="10"></label>
+      <label>Opacity <input type="range" id="padAlpha" min="10" max="100" value="100"></label>
+      <label><input type="checkbox" id="padFillShapes"> Fill shapes</label>
+      <label id="underLabel"><input type="checkbox" id="padUnderChk" checked> Show collage</label>
+    </div>
+    <div class="opts">
       <button type="button" class="tbtn" id="padUndo">Undo</button>
+      <button type="button" class="tbtn" id="padRedo">Redo</button>
       <button type="button" class="tbtn" id="padClear">Clear</button>
     </div>
     <div class="pad-actions">
-      <button type="button" class="btn" id="padUse">Add as object</button>
+      <button type="button" class="btn" id="padUse">Add as layer</button>
       <button type="button" class="btn line" id="padCancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="unifyModal" hidden role="dialog" aria-modal="true" aria-label="Unified collage">
+  <div class="pad-card">
+    <h3>One style, start to finish</h3>
+    <p class="sub" id="unifySub">Compare your arrangement with the unified version.</p>
+    <div class="cmp">
+      <figure><img id="unifyBefore" alt="Your arrangement"><figcaption>Your arrangement</figcaption></figure>
+      <figure><img id="unifyAfter" alt="Unified version"><figcaption id="unifyAfterCap">Unified</figcaption></figure>
+    </div>
+    <div class="pad-actions">
+      <button type="button" class="btn accent" id="unifyUse">Use the unified version</button>
+      <button type="button" class="btn line" id="unifyKeep">Keep my arrangement</button>
     </div>
   </div>
 </div>
@@ -199,15 +296,25 @@
 {% block scripts %}
 <script>
 (function () {
-  const CW = 1024;
+  const CW = 1024, PAD = 768, F = CW / PAD;
   const MAKE_URL = "{{ url_for('layers_make') }}";
-  const SWATCHES = ['#ece7dc', '#ffffff', '#111111', '#cf3f1c', '#e8a317', '#3f8f4f', '#1f7a8c', '#2f5fd0', '#5b3fa8', '#b5457f'];
+  const UNIFY_URL = "{{ url_for('layers_unify') }}";
+  const STYLE_BLURBS = {{ style_descriptions|tojson }};
+  const STYLE_LABELS = {{ style_labels|tojson }};
+  const SWATCHES = ['#1d1d1f', '#ffffff', '#cf3f1c', '#e8a317', '#f2d34c', '#3f8f4f', '#1f7a8c', '#2f5fd0', '#5b3fa8', '#b5457f', '#8e5a3c', '#8a8a8a'];
+  const BG_SWATCHES = ['#ece7dc', '#ffffff', '#111111', '#cf3f1c', '#e8a317', '#3f8f4f', '#1f7a8c', '#2f5fd0', '#5b3fa8', '#b5457f'];
   const MAX_UNDO = 40;
   const $ = function (id) { return document.getElementById(id); };
 
   const stage = $('stage');
   const ctx = stage.getContext('2d');
-  const state = { bg: { type: 'none', color: '#ffffff', img: null, label: '' }, objs: [], sel: null, nextId: 1, undo: [], redo: [], dirty: false };
+  const state = { bg: { type: 'none', color: '#ffffff', img: null, label: '' }, objs: [], sel: null, nextId: 1, undo: [], redo: [], dirty: false, solo: false, unified: null, unifiedUse: false };
+
+  const styleLabel = function (key) { return STYLE_LABELS[key] || key; };
+  function curStyle() { const r = document.querySelector('input[name="cstyle"]:checked'); return r ? r.value : 'realistic'; }
+  function curView() { const r = document.querySelector('input[name="oview"]:checked'); return r ? r.value : ''; }
+  function showBlurb() { $('styleBlurb').textContent = STYLE_BLURBS[curStyle()] || ''; }
+  document.querySelectorAll('input[name="cstyle"]').forEach(function (r) { r.addEventListener('change', showBlurb); });
 
   // ---------- history ----------
   function snap() { return { bg: Object.assign({}, state.bg), objs: state.objs.map(function (o) { return Object.assign({}, o); }), sel: state.sel }; }
@@ -216,17 +323,20 @@
     state.objs = s.objs.map(function (o) { return Object.assign({}, o); });
     state.sel = state.objs.some(function (o) { return o.id === s.sel; }) ? s.sel : null;
   }
+  function dropUnified() { if (state.unifiedUse) { state.unifiedUse = false; $('unifyStatus').textContent = 'You changed the collage, so the unified version was set aside.'; $('unifyStatus').className = 'status'; } }
   function commit(before) {
     state.undo.push(before);
     if (state.undo.length > MAX_UNDO) state.undo.shift();
     state.redo = [];
     state.dirty = true;
+    dropUnified();
     refresh();
   }
   function step(from, to) {
     if (!from.length) return;
     to.push(snap());
     restore(from.pop());
+    dropUnified();
     refresh();
   }
   $('undoBtn').addEventListener('click', function () { step(state.undo, state.redo); });
@@ -234,14 +344,13 @@
 
   // ---------- drawing the stage ----------
   function selObj() { return state.objs.find(function (o) { return o.id === state.sel; }); }
-
   function drawCover(c, img) {
     const s = Math.max(CW / img.width, CW / img.height);
     c.drawImage(img, (CW - img.width * s) / 2, (CW - img.height * s) / 2, img.width * s, img.height * s);
   }
-  function drawObj(c, o) {
+  function drawObj(c, o, fade) {
     c.save();
-    c.globalAlpha = o.opacity;
+    c.globalAlpha = o.opacity * (fade || 1);
     c.translate(o.x, o.y);
     c.rotate(o.rot);
     c.scale(o.flip ? -o.scale : o.scale, o.scale);
@@ -254,7 +363,7 @@
       return { x: o.x + p[0] * cs - p[1] * sn, y: o.y + p[0] * sn + p[1] * cs };
     });
   }
-  function unit() { return CW / stage.getBoundingClientRect().width; }  // canvas px per screen px
+  function unit() { return CW / stage.getBoundingClientRect().width; }
   function rotHandle(o) {
     const hh = o.h * o.scale / 2 + 38 * unit(), cs = Math.cos(o.rot), sn = Math.sin(o.rot);
     return { x: o.x + hh * sn, y: o.y - hh * cs };
@@ -266,7 +375,8 @@
     ctx.fillRect(0, 0, CW, CW);
     if (state.bg.type === 'color') { ctx.fillStyle = state.bg.color; ctx.fillRect(0, 0, CW, CW); }
     else if (state.bg.type === 'image' && state.bg.img) drawCover(ctx, state.bg.img);
-    state.objs.forEach(function (o) { if (o.visible) drawObj(ctx, o); });
+    const solo = state.solo && withHandles !== false && selObj();
+    state.objs.forEach(function (o) { if (o.visible) drawObj(ctx, o, solo && o.id !== state.sel ? 0.13 : 1); });
     ctx.globalAlpha = 1;
 
     const o = selObj();
@@ -320,7 +430,6 @@
   stage.addEventListener('pointermove', function (e) {
     const p = pos(e), o = selObj();
     if (!drag || !o) {
-      // hover cursor
       let cur = 'default';
       if (o && o.visible) {
         const k = unit();
@@ -335,8 +444,7 @@
     drag.moved = true;
     if (drag.mode === 'move') { o.x = p.x - drag.ox; o.y = p.y - drag.oy; }
     else if (drag.mode === 'scale') {
-      const d = Math.hypot(p.x - o.x, p.y - o.y);
-      const max = Math.max(o.w, o.h);
+      const d = Math.hypot(p.x - o.x, p.y - o.y), max = Math.max(o.w, o.h);
       o.scale = Math.min(CW * 2.5 / max, Math.max(24 / max, drag.s0 * d / Math.max(drag.d0, 1)));
     } else if (drag.mode === 'rotate') {
       let a = Math.atan2(p.y - o.y, p.x - o.x) + Math.PI / 2;
@@ -354,19 +462,20 @@
   stage.addEventListener('pointerup', endDrag);
   stage.addEventListener('pointercancel', endDrag);
 
-  // ---------- objects ----------
+  // ---------- layers ----------
   function thumbOf(o) {
     const t = document.createElement('canvas'); t.width = t.height = 80;
     const c = t.getContext('2d'), s = Math.min(76 / o.w, 76 / o.h);
     c.drawImage(o.img, (80 - o.w * s) / 2, (80 - o.h * s) / 2, o.w * s, o.h * s);
     return t;
   }
-  function addObject(img, name, kind) {
+  function addObject(img, name, kind, place) {
     const before = snap();
-    const fit = (CW * 0.42) / Math.max(img.width, img.height);
     const n = state.objs.length;
     const o = { id: state.nextId++, name: name, kind: kind, img: img, w: img.width, h: img.height,
-      x: CW / 2 + ((n % 5) - 2) * 36, y: CW / 2 + ((n % 3) - 1) * 36, scale: fit, rot: 0, opacity: 1, flip: false, visible: true };
+      x: CW / 2 + ((n % 5) - 2) * 36, y: CW / 2 + ((n % 3) - 1) * 36, scale: (CW * 0.42) / Math.max(img.width, img.height),
+      rot: 0, opacity: 1, flip: false, visible: true };
+    if (place) Object.assign(o, place);
     state.objs.push(o);
     state.sel = o.id;
     commit(before);
@@ -391,6 +500,18 @@
     state.sel = null;
     commit(before);
   }
+
+  // flip through layers
+  function cycle(d) {
+    const n = state.objs.length; if (!n) return;
+    let i = state.objs.findIndex(function (o) { return o.id === state.sel; });
+    i = i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n;
+    state.sel = state.objs[i].id;
+    refresh();
+  }
+  $('prevBtn').addEventListener('click', function () { cycle(-1); });
+  $('nextBtn').addEventListener('click', function () { cycle(1); });
+  $('soloChk').addEventListener('change', function (e) { state.solo = e.target.checked; render(); });
 
   // inspector sliders: one history entry per drag
   let pending = null;
@@ -424,7 +545,10 @@
   function renderList() {
     const ul = $('objList');
     ul.innerHTML = '';
-    if (!state.objs.length) { const li = document.createElement('li'); li.className = 'empty-list'; li.style.cursor = 'default'; li.textContent = 'Nothing here yet. Make or draw an object to begin.'; li.style.display = 'block'; ul.appendChild(li); return; }
+    if (!state.objs.length) {
+      const li = document.createElement('li'); li.style.cursor = 'default'; li.style.display = 'block'; li.style.fontSize = '13px'; li.style.color = 'var(--mute)';
+      li.textContent = 'Nothing here yet. Describe or draw a layer to begin.'; ul.appendChild(li); return;
+    }
     for (let i = state.objs.length - 1; i >= 0; i--) {
       (function (o, idx) {
         const li = document.createElement('li');
@@ -451,17 +575,26 @@
     syncInspector();
     $('undoBtn').disabled = !state.undo.length;
     $('redoBtn').disabled = !state.redo.length;
-    const n = state.objs.length;
-    $('objCount').textContent = n ? n + ' object' + (n === 1 ? '' : 's') : 'No objects yet';
-    const b = state.bg;
-    $('bgNow').textContent = b.type === 'color' ? 'Background: a solid colour.' : b.type === 'image' ? 'Background: ' + (b.label || 'a scene') + '.' : 'Background: plain white.';
+    const n = state.objs.length, idx = state.objs.findIndex(function (o) { return o.id === state.sel; });
+    $('objCount').textContent = n ? n + ' layer' + (n === 1 ? '' : 's') : 'No layers yet';
+    $('prevBtn').disabled = $('nextBtn').disabled = n < 2 && idx >= 0 || n === 0;
+    $('where').innerHTML = '';
+    if (!n) $('where').textContent = 'Add a layer to begin';
+    else if (idx < 0) $('where').textContent = n + ' layer' + (n === 1 ? '' : 's') + '. Press Next to start flipping.';
+    else { const b = document.createElement('b'); b.textContent = 'Layer ' + (idx + 1) + ' of ' + n; $('where').append(b, document.createTextNode(state.objs[idx].name)); }
+    const bg = state.bg;
+    $('bgNow').textContent = bg.type === 'color' ? 'Background: a solid colour.' : bg.type === 'image' ? 'Background: ' + (bg.label || 'a scene') + '.' : 'Background: plain white.';
+    $('unifyState').hidden = !state.unifiedUse;
+    if (state.unifiedUse) $('unifyState').textContent = 'The unified version (' + styleLabel(state.unified.style) + ') will be saved, with your arrangement kept for comparison.';
   }
 
   document.addEventListener('keydown', function (e) {
     const tag = (e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select' || !$('padModal').hidden) return;
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || !$('padModal').hidden || !$('unifyModal').hidden) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? $('redoBtn') : $('undoBtn')).click(); return; }
+    if (e.key === '[') { cycle(-1); return; }
+    if (e.key === ']') { cycle(1); return; }
     const o = selObj(); if (!o) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelected(); return; }
     const d = e.shiftKey ? 20 : 4, moves = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] };
@@ -480,37 +613,41 @@
   function loadImage(src) {
     return new Promise(function (res, rej) { const i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { rej(new Error('Could not load the image.')); }; i.src = src; });
   }
-  async function make(kind, prompt, style, btn, status) {
-    if (!prompt.trim()) { status.textContent = 'Describe it first.'; status.className = 'status bad'; return null; }
+  async function callApi(url, body, btn, status, busyText) {
     const label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Making…';
-    status.className = 'status'; status.textContent = 'Making it now. This usually takes 10 to 30 seconds. You can keep arranging meanwhile.';
+    status.className = 'status'; status.textContent = busyText;
     try {
-      const r = await fetch(MAKE_URL, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: kind, prompt: prompt, style: style }) });
+      const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       let j = null; try { j = await r.json(); } catch (e) {}
       if (!r.ok || !j || !j.image) throw new Error((j && j.error) || (!j ? 'Your session may have expired. Please sign in again.' : 'Something went wrong (' + r.status + ').'));
       const img = await loadImage(j.image);
       status.textContent = 'Done.';
-      return img;
+      return { img: img, src: j.image };
     } catch (err) {
       status.className = 'status bad'; status.textContent = err.message;
       return null;
     } finally { btn.disabled = false; btn.textContent = label; }
   }
+  function make(kind, prompt, btn, status) {
+    if (!prompt.trim()) { status.textContent = 'Describe it first.'; status.className = 'status bad'; return Promise.resolve(null); }
+    return callApi(MAKE_URL, { kind: kind, prompt: prompt, style: curStyle(), view: kind === 'object' ? curView() : '' }, btn, status,
+      'Making it in ' + styleLabel(curStyle()) + '. This usually takes 10 to 30 seconds, and you can keep arranging meanwhile.');
+  }
   $('makeObjBtn').addEventListener('click', async function () {
     const prompt = $('objPrompt').value.trim();
-    const img = await make('object', prompt, $('objStyle').value, $('makeObjBtn'), $('objStatus'));
-    if (img) { addObject(img, prompt.slice(0, 60), 'object'); $('objPrompt').value = ''; }
+    const res = await make('object', prompt, $('makeObjBtn'), $('objStatus'));
+    if (res) { addObject(res.img, prompt.slice(0, 60), 'object'); $('objPrompt').value = ''; }
   });
   $('makeBgBtn').addEventListener('click', async function () {
     const prompt = $('bgPrompt').value.trim();
-    const img = await make('scene', prompt, $('bgStyle').value, $('makeBgBtn'), $('bgStatus'));
-    if (img) { const b = snap(); state.bg = { type: 'image', color: '#ffffff', img: img, label: prompt.slice(0, 60) }; commit(b); }
+    const res = await make('scene', prompt, $('makeBgBtn'), $('bgStatus'));
+    if (res) { const b = snap(); state.bg = { type: 'image', color: '#ffffff', img: res.img, label: prompt.slice(0, 60) }; commit(b); }
   });
 
   // ---------- background ----------
   function setBgColor(c) { const b = snap(); state.bg = { type: 'color', color: c, img: null, label: '' }; commit(b); $('bgColor').value = c; }
-  SWATCHES.forEach(function (c) {
+  BG_SWATCHES.forEach(function (c) {
     const s = document.createElement('button'); s.type = 'button'; s.className = 'sw'; s.style.background = c; s.title = c;
     s.addEventListener('click', function () { setBgColor(c); });
     $('bgSwatches').appendChild(s);
@@ -518,16 +655,73 @@
   $('bgColor').addEventListener('change', function (e) { setBgColor(e.target.value); });
   $('clearBgBtn').addEventListener('click', function () { const b = snap(); state.bg = { type: 'none', color: '#ffffff', img: null, label: '' }; commit(b); });
 
+  // ---------- unify the whole collage in one style ----------
+  $('unifyBtn').addEventListener('click', async function () {
+    if (!state.objs.length && state.bg.type === 'none') { $('unifyStatus').textContent = 'Add a layer first.'; $('unifyStatus').className = 'status bad'; return; }
+    render(false);
+    const arranged = stage.toDataURL('image/png');
+    render();
+    const style = curStyle();
+    const res = await callApi(UNIFY_URL, { image: arranged, style: style }, $('unifyBtn'), $('unifyStatus'),
+      'Redrawing the whole collage in ' + styleLabel(style) + '. This usually takes 10 to 30 seconds.');
+    if (!res) return;
+    state.unified = { arranged: arranged, result: res.src, style: style };
+    $('unifyBefore').src = arranged;
+    $('unifyAfter').src = res.src;
+    $('unifyAfterCap').textContent = 'Unified in ' + styleLabel(style);
+    $('unifyModal').hidden = false;
+    document.body.style.overflow = 'hidden';
+  });
+  function closeUnify() { $('unifyModal').hidden = true; document.body.style.overflow = ''; }
+  $('unifyUse').addEventListener('click', function () { state.unifiedUse = true; $('unifyStatus').textContent = ''; closeUnify(); refresh(); });
+  $('unifyKeep').addEventListener('click', function () { state.unifiedUse = false; closeUnify(); $('unifyStatus').textContent = 'Keeping your arrangement.'; refresh(); });
+
   // ---------- drawing pad ----------
   const padModal = $('padModal'), pad = $('pad'), pctx = pad.getContext('2d', { willReadFrequently: true });
-  const P = { mode: 'object', tool: 'brush', drawing: false, last: null, undo: [], touched: false };
+  const under = $('padUnder'), uctx = under.getContext('2d', { willReadFrequently: true });
+  const P = { mode: 'object', tool: 'pen', color: '#1d1d1f', size: 10, alpha: 1, fillShapes: false, undo: [], redo: [], touched: false, drawing: false, start: null, last: null, base: null };
+
+  function setPadColor(c) {
+    P.color = c; $('padColor').value = c;
+    document.querySelectorAll('#padSwatches .sw').forEach(function (s) { s.classList.toggle('on', s.dataset.c.toLowerCase() === c.toLowerCase()); });
+  }
+  SWATCHES.forEach(function (c) {
+    const s = document.createElement('button'); s.type = 'button'; s.className = 'sw'; s.dataset.c = c; s.style.background = c; s.title = c;
+    s.addEventListener('click', function () { setPadColor(c); if (P.tool === 'eraser' || P.tool === 'eyedrop') setPadTool('pen'); });
+    $('padSwatches').appendChild(s);
+  });
+  $('padColor').addEventListener('input', function (e) { setPadColor(e.target.value); });
+  $('padSize').addEventListener('input', function (e) { P.size = +e.target.value; });
+  $('padAlpha').addEventListener('input', function (e) { P.alpha = +e.target.value / 100; });
+  $('padFillShapes').addEventListener('change', function (e) { P.fillShapes = e.target.checked; });
+  function setPadTool(t) {
+    P.tool = t;
+    document.querySelectorAll('#padTools .tbtn').forEach(function (b) { b.classList.toggle('on', b.dataset.tool === t); });
+    pad.style.cursor = t === 'eyedrop' ? 'copy' : t === 'text' ? 'text' : 'crosshair';
+  }
+  document.querySelectorAll('#padTools .tbtn').forEach(function (b) { b.addEventListener('click', function () { setPadTool(b.dataset.tool); }); });
+
+  function paintUnder() {
+    uctx.clearRect(0, 0, PAD, PAD);
+    if (P.mode !== 'object' || !$('padUnderChk').checked) { under.hidden = true; return; }
+    render(false);
+    uctx.fillStyle = '#fff'; uctx.fillRect(0, 0, PAD, PAD);
+    uctx.drawImage(stage, 0, 0, PAD, PAD);
+    render();
+    under.hidden = false;
+  }
+  $('padUnderChk').addEventListener('change', paintUnder);
+
   function openPad(mode) {
-    P.mode = mode; P.undo = []; P.touched = false;
-    pctx.clearRect(0, 0, 768, 768);
-    pad.classList.toggle('solid', mode === 'bg');
-    $('padTitle').textContent = mode === 'bg' ? 'Draw a background' : 'Draw an object';
-    $('padSub').textContent = mode === 'bg' ? 'This fills the whole canvas, drawn on white paper.' : 'Draw on the clear pad. Anything you leave blank stays transparent.';
-    $('padUse').textContent = mode === 'bg' ? 'Use as background' : 'Add as object';
+    P.mode = mode; P.undo = []; P.redo = []; P.touched = false;
+    pctx.clearRect(0, 0, PAD, PAD);
+    $('padWrap').classList.toggle('solid', mode === 'bg');
+    $('underLabel').hidden = mode === 'bg';
+    $('padTitle').textContent = mode === 'bg' ? 'Draw a background' : 'Draw a layer';
+    $('padSub').textContent = mode === 'bg' ? 'This fills the whole canvas, drawn on white paper.' : 'Draw on the clear pad. The collage shows faintly underneath, and your drawing lands exactly where you draw it.';
+    $('padUse').textContent = mode === 'bg' ? 'Use as background' : 'Add as layer';
+    setPadColor(P.color); setPadTool('pen');
+    paintUnder();
     padModal.hidden = false;
     document.body.style.overflow = 'hidden';
   }
@@ -535,37 +729,101 @@
   $('drawObjBtn').addEventListener('click', function () { openPad('object'); });
   $('drawBgBtn').addEventListener('click', function () { openPad('bg'); });
   $('padCancel').addEventListener('click', closePad);
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !padModal.hidden) closePad(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!padModal.hidden) closePad();
+    if (!$('unifyModal').hidden) $('unifyKeep').click();
+  });
 
-  function padPos(e) { const r = pad.getBoundingClientRect(); return { x: (e.clientX - r.left) * 768 / r.width, y: (e.clientY - r.top) * 768 / r.height }; }
-  function padStyle() {
-    pctx.lineCap = 'round'; pctx.lineJoin = 'round'; pctx.lineWidth = +$('padSize').value;
-    pctx.strokeStyle = pctx.fillStyle = $('padColor').value;
-    pctx.globalCompositeOperation = P.tool === 'eraser' ? 'destination-out' : 'source-over';
+  function padPos(e) { const r = pad.getBoundingClientRect(); return { x: (e.clientX - r.left) * PAD / r.width, y: (e.clientY - r.top) * PAD / r.height }; }
+  function padPush() { P.undo.push(pctx.getImageData(0, 0, PAD, PAD)); if (P.undo.length > 24) P.undo.shift(); P.redo = []; }
+  function setStroke(c, tool) {
+    c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = P.color;
+    c.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
+    c.lineWidth = tool === 'marker' ? P.size * 1.8 : tool === 'eraser' ? P.size * 1.5 : P.size;
+    c.globalAlpha = tool === 'marker' ? P.alpha * 0.4 : tool === 'eraser' ? 1 : P.alpha;
   }
+  function endStyle(c) { c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
+  function spray(p) {
+    pctx.save(); pctx.fillStyle = P.color; pctx.globalAlpha = P.alpha * 0.8;
+    const r = P.size * 1.6, n = Math.max(8, Math.round(P.size * 1.4));
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r;
+      pctx.fillRect(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 1.6, 1.6);
+    }
+    pctx.restore();
+  }
+  function padShape(a, b) {
+    setStroke(pctx, P.tool);
+    pctx.beginPath();
+    if (P.tool === 'line') { pctx.moveTo(a.x, a.y); pctx.lineTo(b.x, b.y); pctx.stroke(); }
+    else if (P.tool === 'rect') { pctx.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y)); P.fillShapes ? pctx.fill() : pctx.stroke(); }
+    else { pctx.ellipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2, 0, 0, Math.PI * 2); P.fillShapes ? pctx.fill() : pctx.stroke(); }
+    endStyle(pctx);
+  }
+  function hex2rgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function padFill(p) {
+    const img = pctx.getImageData(0, 0, PAD, PAD), d = img.data;
+    const x0 = Math.max(0, Math.min(PAD - 1, Math.floor(p.x))), y0 = Math.max(0, Math.min(PAD - 1, Math.floor(p.y)));
+    const i0 = (y0 * PAD + x0) * 4, t = [d[i0], d[i0 + 1], d[i0 + 2], d[i0 + 3]], f = hex2rgb(P.color);
+    if (t[0] === f[0] && t[1] === f[1] && t[2] === f[2] && t[3] === 255) return;
+    const seen = new Uint8Array(PAD * PAD), tol = 48;
+    const match = function (px) { const k = px * 4; return Math.abs(d[k] - t[0]) <= tol && Math.abs(d[k + 1] - t[1]) <= tol && Math.abs(d[k + 2] - t[2]) <= tol && Math.abs(d[k + 3] - t[3]) <= tol; };
+    const stack = [[x0, y0]];
+    while (stack.length) {
+      const s = stack.pop(), x = s[0], y = s[1];
+      if (seen[y * PAD + x] || !match(y * PAD + x)) continue;
+      let xl = x, xr = x;
+      while (xl > 0 && !seen[y * PAD + xl - 1] && match(y * PAD + xl - 1)) xl--;
+      while (xr < PAD - 1 && !seen[y * PAD + xr + 1] && match(y * PAD + xr + 1)) xr++;
+      for (let xx = xl; xx <= xr; xx++) { const j = y * PAD + xx; seen[j] = 1; const k = j * 4; d[k] = f[0]; d[k + 1] = f[1]; d[k + 2] = f[2]; d[k + 3] = 255; }
+      [y - 1, y + 1].forEach(function (ny) {
+        if (ny < 0 || ny >= PAD) return;
+        let run = false;
+        for (let xx = xl; xx <= xr; xx++) { const ok = !seen[ny * PAD + xx] && match(ny * PAD + xx); if (ok && !run) { stack.push([xx, ny]); run = true; } else if (!ok) run = false; }
+      });
+    }
+    pctx.putImageData(img, 0, 0);
+  }
+  function padPick(p) {
+    const x = Math.max(0, Math.min(PAD - 1, Math.floor(p.x))), y = Math.max(0, Math.min(PAD - 1, Math.floor(p.y)));
+    let px = pctx.getImageData(x, y, 1, 1).data;
+    if (px[3] < 10 && !under.hidden) px = uctx.getImageData(x, y, 1, 1).data;
+    setPadColor('#' + [px[0], px[1], px[2]].map(function (v) { return v.toString(16).padStart(2, '0'); }).join(''));
+    setPadTool('pen');
+  }
+
   pad.addEventListener('pointerdown', function (e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
-    P.undo.push(pctx.getImageData(0, 0, 768, 768)); if (P.undo.length > 20) P.undo.shift();
+    const p = padPos(e);
+    if (P.tool === 'eyedrop') { padPick(p); return; }
+    padPush();
+    if (P.tool === 'fill') { padFill(p); P.touched = true; return; }
+    if (P.tool === 'text') {
+      const t = window.prompt('Text to place');
+      if (t) { pctx.save(); pctx.fillStyle = P.color; pctx.globalAlpha = P.alpha; pctx.font = '700 ' + Math.max(16, P.size * 3.2) + 'px Inter, Arial, sans-serif'; pctx.textBaseline = 'middle'; pctx.fillText(t, p.x, p.y); pctx.restore(); P.touched = true; } else { P.undo.pop(); }
+      return;
+    }
     pad.setPointerCapture(e.pointerId);
-    P.drawing = true; P.touched = true; P.last = padPos(e);
-    padStyle(); pctx.beginPath(); pctx.arc(P.last.x, P.last.y, pctx.lineWidth / 2, 0, Math.PI * 2); pctx.fill();
-    pctx.globalCompositeOperation = 'source-over';
+    P.drawing = true; P.touched = true; P.start = P.last = p;
+    if (['line', 'rect', 'ellipse'].indexOf(P.tool) >= 0) {
+      P.base = document.createElement('canvas'); P.base.width = P.base.height = PAD; P.base.getContext('2d').drawImage(pad, 0, 0);
+    } else if (P.tool === 'spray') spray(p);
+    else { setStroke(pctx, P.tool); pctx.beginPath(); pctx.arc(p.x, p.y, pctx.lineWidth / 2, 0, Math.PI * 2); pctx.fill(); endStyle(pctx); }
   });
   pad.addEventListener('pointermove', function (e) {
     if (!P.drawing) return;
     const p = padPos(e);
-    padStyle(); pctx.beginPath(); pctx.moveTo(P.last.x, P.last.y); pctx.lineTo(p.x, p.y); pctx.stroke();
-    pctx.globalCompositeOperation = 'source-over';
-    P.last = p;
+    if (P.base) { pctx.clearRect(0, 0, PAD, PAD); pctx.drawImage(P.base, 0, 0); padShape(P.start, p); }
+    else if (P.tool === 'spray') spray(p);
+    else { setStroke(pctx, P.tool); pctx.beginPath(); pctx.moveTo(P.last.x, P.last.y); pctx.lineTo(p.x, p.y); pctx.stroke(); endStyle(pctx); P.last = p; }
   });
-  function padEnd() { P.drawing = false; }
+  function padEnd() { P.drawing = false; P.base = null; }
   pad.addEventListener('pointerup', padEnd); pad.addEventListener('pointercancel', padEnd);
-  function setPadTool(t) { P.tool = t; $('padBrush').classList.toggle('on', t === 'brush'); $('padEraser').classList.toggle('on', t === 'eraser'); }
-  $('padBrush').addEventListener('click', function () { setPadTool('brush'); });
-  $('padEraser').addEventListener('click', function () { setPadTool('eraser'); });
-  $('padUndo').addEventListener('click', function () { const d = P.undo.pop(); if (d) pctx.putImageData(d, 0, 0); });
-  $('padClear').addEventListener('click', function () { P.undo.push(pctx.getImageData(0, 0, 768, 768)); pctx.clearRect(0, 0, 768, 768); });
+  $('padUndo').addEventListener('click', function () { const d = P.undo.pop(); if (d) { P.redo.push(pctx.getImageData(0, 0, PAD, PAD)); pctx.putImageData(d, 0, 0); } });
+  $('padRedo').addEventListener('click', function () { const d = P.redo.pop(); if (d) { P.undo.push(pctx.getImageData(0, 0, PAD, PAD)); pctx.putImageData(d, 0, 0); } });
+  $('padClear').addEventListener('click', function () { padPush(); pctx.clearRect(0, 0, PAD, PAD); });
 
   function trim(c) {
     const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data;
@@ -575,21 +833,22 @@
     const m = 4; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
     const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
     out.getContext('2d').drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
-    return out;
+    return { canvas: out, x0: x0, y0: y0 };
   }
   let drawingCount = 0;
   $('padUse').addEventListener('click', async function () {
     if (!P.touched) { alert('Draw something first.'); return; }
     if (P.mode === 'bg') {
-      const flat = document.createElement('canvas'); flat.width = flat.height = 768;
-      const f = flat.getContext('2d'); f.fillStyle = '#fff'; f.fillRect(0, 0, 768, 768); f.drawImage(pad, 0, 0);
+      const flat = document.createElement('canvas'); flat.width = flat.height = PAD;
+      const f = flat.getContext('2d'); f.fillStyle = '#fff'; f.fillRect(0, 0, PAD, PAD); f.drawImage(pad, 0, 0);
       const img = await loadImage(flat.toDataURL('image/png'));
       const b = snap(); state.bg = { type: 'image', color: '#ffffff', img: img, label: 'a drawing' }; commit(b);
     } else {
       const cut = trim(pad);
       if (!cut) { alert('There is nothing drawn on the pad yet.'); return; }
-      const img = await loadImage(cut.toDataURL('image/png'));
-      addObject(img, 'Drawing ' + (++drawingCount), 'drawing');
+      const img = await loadImage(cut.canvas.toDataURL('image/png'));
+      // land exactly where it was drawn, at the size it was drawn
+      addObject(img, 'Drawing ' + (++drawingCount), 'drawing', { x: (cut.x0 + cut.canvas.width / 2) * F, y: (cut.y0 + cut.canvas.height / 2) * F, scale: F });
     }
     closePad();
   });
@@ -598,11 +857,21 @@
   $('saveForm').addEventListener('submit', function (e) {
     if (!state.objs.length && state.bg.type === 'none') {
       e.preventDefault(); e.stopImmediatePropagation();
-      alert('Add an object or a background first.');
+      alert('Add a layer or a background first.');
       return;
     }
     render(false);
-    $('collageData').value = stage.toDataURL('image/png');
+    const arranged = stage.toDataURL('image/png');
+    render();
+    if (state.unifiedUse && state.unified) {
+      $('collageData').value = state.unified.result;
+      $('originalData').value = state.unified.arranged;
+      $('unifiedStyle').value = state.unified.style;
+    } else {
+      $('collageData').value = arranged;
+      $('originalData').value = '';
+      $('unifiedStyle').value = '';
+    }
     const parts = [];
     if (state.bg.type === 'image') parts.push({ kind: 'scene', name: state.bg.label || 'Background scene' });
     state.objs.forEach(function (o) { if (o.visible) parts.push({ kind: 'object', name: o.name }); });
@@ -612,6 +881,7 @@
   armLoadingOverlay('saveForm', 'saveBtn', 'Hanging…');
   window.addEventListener('beforeunload', function (e) { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
+  showBlurb();
   refresh();
 })();
 </script>

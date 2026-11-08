@@ -200,6 +200,35 @@ ART_STYLES = {
 
 DEFAULT_STYLE = "realistic"
 
+# One line per style, shown to people. (ART_STYLES holds the long prompt text.)
+STYLE_BLURBS = {
+    "realistic": "Photographic, natural light, true-to-life detail.",
+    "romanticism": "Moody skies and sweeping, dramatic oil paint.",
+    "renaissance": "Classical oil painting in warm tones and soft shadow.",
+    "impressionism": "Loose brushstrokes and dappled, glowing light.",
+    "watercolor": "Soft, see-through washes on textured paper.",
+    "anime": "Clean linework and vivid cel shading.",
+    "pixel": "Chunky 16-bit sprites with a limited palette.",
+    "cartoon": "Bold outlines and bright, playful colour.",
+    "abstract_expressionism": "Gestural paint, drips and raw emotion.",
+    "cubism": "Fractured planes seen from many angles at once.",
+    "surrealism": "Dreamlike scenes where nothing quite adds up.",
+    "geometric_abstraction": "Flat colour blocks and crisp, precise shapes.",
+    "psychedelic": "Swirling neon patterns and warped optical effects.",
+    "glitch": "Corrupted pixels, colour splits and scan lines.",
+    "vaporwave": "Pastel neon, retro grids and nostalgic haze.",
+    "low_poly": "Faceted polygons with flat, sculpted shading.",
+    "fractal": "Endless self-similar patterns that glow.",
+}
+
+# Optional viewpoint for generated objects.
+OBJECT_VIEWS = {
+    "front": "seen straight from the front",
+    "side": "seen from the side, in profile",
+    "three_quarter": "seen from a three-quarter angle",
+    "top": "seen from directly above",
+}
+
 # Groups the style dropdown into sections: section label -> ordered style keys.
 STYLE_GROUPS = [
     ("Classic & Painterly", ["realistic", "romanticism", "renaissance", "impressionism", "watercolor"]),
@@ -732,8 +761,7 @@ def load_gallery() -> list:
         # Stable per piece (derived from its id) so a piece keeps the same
         # frame and size as new work is added to the wall.
         h = int(hashlib.md5(doc.id.encode()).hexdigest(), 16)
-        data["frame"] = ("black", "thin", "white", "canvas")[h % 4]
-        data["size"] = ("s", "m", "m", "l")[(h // 4) % 4]
+        data["frame"] = ("black", "white", "oak")[h % 3]
         filename = data.get("filename")
         if filename:  # legacy piece still stored as a local file
             data["image_url"] = url_for("static", filename=f"gallery/{filename}")
@@ -827,7 +855,8 @@ def studio_context() -> dict:
     return {
         "art_styles": ART_STYLES,
         "style_groups": STYLE_GROUPS,
-        "style_descriptions": {key: desc for key, (_, desc) in ART_STYLES.items()},
+        "style_descriptions": STYLE_BLURBS,
+        "style_labels": {key: label for key, (label, _) in ART_STYLES.items()},
         "default_style": DEFAULT_STYLE,
     }
 
@@ -946,15 +975,16 @@ def cutout(png_bytes: bytes) -> bytes:
     return out.getvalue()
 
 
-def generate_object(user_prompt: str, style: str) -> bytes:
+def generate_object(user_prompt: str, style: str, view: str = "") -> bytes:
     """One isolated object on a transparent background, cropped to the subject."""
     client = get_client()
     if style == "realistic":
         look = "a realistic photograph with natural light and fine detail"
     else:
         look = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[1]
+    angle = f" {OBJECT_VIEWS[view].capitalize()}." if view in OBJECT_VIEWS else ""
     base = (
-        f"{user_prompt}. {look}. A single isolated subject, fully visible and centered with empty space "
+        f"{user_prompt}. {look}.{angle} A single isolated subject, fully visible and centered with empty space "
         "around it. No ground, no shadow, no scenery, no frame, no text."
     )
     attempts = (
@@ -992,6 +1022,7 @@ def layers_make():
     kind = data.get("kind")
     prompt = " ".join(str(data.get("prompt", "")).split())[:400]
     style = data.get("style") if data.get("style") in ART_STYLES else DEFAULT_STYLE
+    view = data.get("view") if data.get("view") in OBJECT_VIEWS else ""
     if kind not in ("object", "scene") or not prompt:
         return jsonify(error="Describe what to make first."), 400
 
@@ -1004,7 +1035,7 @@ def layers_make():
 
     try:
         if kind == "object":
-            payload, mime = generate_object(prompt, style), "image/png"
+            payload, mime = generate_object(prompt, style, view), "image/png"
         else:
             scene = Image.open(io.BytesIO(generate_image(prompt, style))).convert("RGB")
             buf = io.BytesIO()
@@ -1020,6 +1051,52 @@ def layers_make():
     return jsonify(image=f"data:{mime};base64," + base64.b64encode(payload).decode("ascii"))
 
 
+def _data_url_bytes(data_url: str, limit: int = 15_000_000) -> bytes:
+    """Decode and sanity-check an image data URL from the editor."""
+    raw = base64.b64decode(data_url.split(",", 1)[1])
+    if len(raw) > limit:
+        raise ValueError("too large")
+    Image.open(io.BytesIO(raw)).verify()
+    return raw
+
+
+@app.route("/layers/unify", methods=["POST"])
+def layers_unify():
+    """Redraw the whole arranged collage as one cohesive image in a single style."""
+    data = request.get_json(silent=True) or {}
+    style = data.get("style") if data.get("style") in ART_STYLES else DEFAULT_STYLE
+    try:
+        raw = _data_url_bytes(str(data.get("image", "")))
+    except Exception:  # noqa: BLE001
+        return jsonify(error="Could not read the collage. Please try again."), 400
+
+    try:
+        message = daily_limit_message(current_uid())
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(error=f"Could not check the daily usage limit: {exc}"), 503
+    if message:
+        return jsonify(error=message), 429
+
+    brief = (
+        "Redraw this collage as one cohesive picture. Keep every object exactly where it is, with the same "
+        "size, angle, colours and overlaps, and keep the background. Make everything share one consistent "
+        "style, lighting and level of detail"
+    )
+    try:
+        result = generate_image_from_sketch(brief, style, raw)
+        img = Image.open(io.BytesIO(result)).convert("RGB")
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=90)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(error=str(exc)), 502
+
+    try:
+        record_generation(current_uid())
+    except Exception:  # noqa: BLE001
+        pass
+    return jsonify(image="data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii"))
+
+
 @app.route("/save-collage", methods=["POST"])
 def save_collage():
     """Save the flattened collage from the editor as a piece in the gallery."""
@@ -1028,13 +1105,19 @@ def save_collage():
         flash("There's nothing to save yet. Add an object or a background first.", "error")
         return redirect(url_for("layers_page"))
     try:
-        raw = base64.b64decode(data_url.split(",", 1)[1])
-        if len(raw) > 15_000_000:
-            raise ValueError("too large")
-        Image.open(io.BytesIO(raw)).verify()
+        raw = _data_url_bytes(data_url)
     except Exception:  # noqa: BLE001
         flash("Could not read the collage image. Please try saving again.", "error")
         return redirect(url_for("layers_page"))
+
+    # If the collage was unified in one style, keep the arranged version beside it.
+    original = None
+    unified_style = request.form.get("unified_style", "")
+    if unified_style in ART_STYLES and "," in request.form.get("original_data", ""):
+        try:
+            original = _data_url_bytes(request.form["original_data"])
+        except Exception:  # noqa: BLE001
+            original = None
 
     try:
         parts = json.loads(request.form.get("parts", "[]"))
@@ -1047,9 +1130,14 @@ def save_collage():
     prompt = " + ".join(names)[:300] or "Collage"
     title = " ".join(request.form.get("title", "").split())[:120] or (names[0] if names else "Untitled collage")
     label = f"Collage ({objects} object{'s' if objects != 1 else ''})" if objects else "Collage"
+    if original:
+        label += f", unified in {ART_STYLES[unified_style][0]}"
 
     try:
-        save_piece(raw, title, prompt, "collage", label, clean_description(request.form.get("description", "")))
+        save_piece(
+            raw, title, prompt, "collage", label, clean_description(request.form.get("description", "")),
+            sketch_bytes=original,
+        )
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not save the collage: {exc}", "error")
         return redirect(url_for("layers_page"))

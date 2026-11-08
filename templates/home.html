@@ -15,7 +15,8 @@
   .band-head { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--ink); margin-bottom: clamp(50px, 7vw, 90px); }
   .band-head h2 { font-size: clamp(2rem, 4vw, 3.2rem); }
   .hang { padding: 0 0 20px; }
-  .hang .wall { gap: 90px 76px; }
+  .hang .wall { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 40px 28px; }
+  @media (max-width: 1000px) { .hang .wall { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); } }
   .callbox { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; align-items: end; }
   .callbox-title { font-size: clamp(2.6rem, 7vw, 6rem); }
   @media (max-width: 860px) { .callbox { grid-template-columns: 1fr; } }
@@ -83,7 +84,7 @@
     <div class="hang">
       <div class="wall">
         {% for item in latest %}
-          <figure class="piece size-{{ item.size }} frame-{{ item.frame }}"
+          <figure class="piece frame-{{ item.frame }}"
                   data-medium="{{ item.style_label }}" data-date="{{ item.created_display }}"
                   data-prompt="{{ item.prompt }}" data-creator="{{ item.creator or '' }}"
                   data-description="{{ item.description }}" data-title="{{ item.title }}"
