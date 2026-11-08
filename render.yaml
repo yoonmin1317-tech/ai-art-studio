@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    # One worker on purpose: in-progress layered drafts live in server memory.
+    # One worker on purpose: the sign-in lockout counters live in server memory.
     # The long timeout covers slow image generations.
     startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 180
     envVars:

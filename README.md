@@ -63,6 +63,18 @@ python migrate_local_gallery_to_firebase.py
 - **Curated exhibitions.** Admins (listed in `ADMIN_USERS`) open the **Curate** page to set the current exhibition's title and statement. It's announced on the home page and at the top of every creation page, and every new work is hung in it and stays in it. Opening the next exhibition starts a new one without moving earlier works. The gallery can be filtered by exhibition.
 - **The sketch is kept.** When a piece is made from a drawing, the drawing is stored with it. Open the piece and a slider compares the original sketch with the finished work, so visitors see the human step as well as the result.
 
+## The Collage Room
+
+An object compositor, not a stack of full pages. You build a collage from separate objects and place them over each other:
+
+- **Describe an object:** the model makes a single cut-out on a transparent background (if it can't give real transparency, the white backdrop is knocked out automatically) and crops it to the subject.
+- **Draw an object:** a clear drawing pad. Only what you draw becomes the object, trimmed to its edges.
+- **Background:** a solid colour, a generated scene, a drawn background, or plain white.
+- **Arrange:** drag to move, drag a corner to resize, drag the round handle to turn, and use the controls for opacity, flip, forward/back and duplicate. Undo and redo cover every change.
+- **Save:** the flattened collage is hung in the gallery, labelled "Collage (N objects)".
+
+Making an object or a scene counts toward the daily generation limits; drawing and arranging are free. A collage that isn't saved is lost when you leave the page (the browser warns you first).
+
 ## Deploying to Render
 
 The site is a Flask app, so it can run on any host. These steps use [Render](https://render.com), which deploys straight from GitHub. `render.yaml` already describes the service.
@@ -99,8 +111,6 @@ Steps:
 
 Notes:
 - The free plan sleeps when idle, so the first visit after a quiet period takes about 30 to 60 seconds.
-- Layered-canvas drafts live in server memory and reset whenever the service restarts. Saved pieces are unaffected.
-- The service runs a single worker on purpose, because of those in-memory drafts.
 
 ## Files
 

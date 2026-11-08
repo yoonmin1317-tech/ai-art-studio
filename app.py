@@ -3,6 +3,7 @@ import datetime
 import hashlib
 import hmac
 import io
+import json
 import os
 import re
 import secrets
@@ -23,7 +24,7 @@ from flask import (
     Flask, Response, abort, flash, jsonify, redirect, render_template, request, session, url_for,
 )
 from openai import OpenAI
-from PIL import Image
+from PIL import Image, ImageDraw
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -88,11 +89,6 @@ MAX_IMAGE_BYTES = 850_000
 # (see migrate_local_gallery_to_firebase.py).
 GALLERY_DIR = os.path.join(app.root_path, "static", "gallery")
 os.makedirs(GALLERY_DIR, exist_ok=True)
-
-# In-progress layered compositions: draft_id -> list of layer dicts.
-# Lives only in server memory (reset on restart) -- only the flattened
-# result gets saved once the user hits "Save to Gallery".
-LAYER_DRAFTS: dict = {}
 
 # Tried in order; the first one your account supports wins.
 MODELS = ["gpt-image-1", "gpt-image-1-mini", "dall-e-3", "dall-e-2"]
@@ -776,51 +772,6 @@ def serve_image(item_id):
     return resp
 
 
-def compose_layers(layers: list, fmt: str = "PNG") -> bytes:
-    """Flatten layers onto a white canvas, newest last so it overlaps
-    everything beneath it. Each layer's opacity controls how much of the
-    layers below still shows through. Returns PNG bytes (or a lighter JPEG,
-    used for on-screen previews while you adjust opacity)."""
-    base = None
-    for layer in layers:
-        img = Image.open(io.BytesIO(layer["image_bytes"])).convert("RGBA")
-        opacity = layer.get("opacity", 1.0)
-        if opacity < 1.0:
-            r, g, b, a = img.split()
-            a = a.point(lambda px, o=opacity: int(px * o))
-            img = Image.merge("RGBA", (r, g, b, a))
-        if base is None:
-            base = Image.new("RGBA", img.size, (255, 255, 255, 255))
-        elif img.size != base.size:
-            img = img.resize(base.size)
-        base = Image.alpha_composite(base, img)
-
-    out = io.BytesIO()
-    if fmt == "JPEG":
-        base.convert("RGB").save(out, format="JPEG", quality=88)
-    else:
-        base.convert("RGB").save(out, format="PNG")
-    return out.getvalue()
-
-
-def preview_data_url(layers: list) -> str:
-    return "data:image/jpeg;base64," + base64.b64encode(compose_layers(layers, "JPEG")).decode("ascii")
-
-
-def get_draft_layers() -> list:
-    draft_id = session.get("draft_id")
-    return LAYER_DRAFTS.get(draft_id, []) if draft_id else []
-
-
-def get_or_create_draft_id() -> str:
-    draft_id = session.get("draft_id")
-    if not draft_id or draft_id not in LAYER_DRAFTS:
-        draft_id = uuid.uuid4().hex
-        session["draft_id"] = draft_id
-        LAYER_DRAFTS[draft_id] = []
-    return draft_id
-
-
 @app.route("/", methods=["GET"])
 def home():
     try:
@@ -888,13 +839,7 @@ def create_page():
 
 @app.route("/layers", methods=["GET"])
 def layers_page():
-    draft_layers = get_draft_layers()
-    draft_preview = None
-    if draft_layers:
-        draft_preview = preview_data_url(draft_layers)
-    return render_template(
-        "layers.html", draft_layers=draft_layers, draft_preview=draft_preview, **studio_context()
-    )
+    return render_template("layers.html", **studio_context())
 
 
 @app.route("/sketch", methods=["GET"])
@@ -980,91 +925,135 @@ def generate_sketch():
     return redirect(url_for("index"))
 
 
-@app.route("/add-layer", methods=["POST"])
-def add_layer():
-    prompt = request.form.get("prompt", "").strip()
-    style = request.form.get("style", DEFAULT_STYLE)
-    if style not in ART_STYLES:
-        style = DEFAULT_STYLE
+def cutout(png_bytes: bytes) -> bytes:
+    """Turn a generated image into a tidy cut-out: knock out a plain white
+    backdrop if the model didn't give real transparency, then crop to the
+    subject so objects can be placed and resized freely."""
+    img = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
+    if img.getchannel("A").getextrema()[0] == 255:  # fully opaque: no transparency came back
+        w, h = img.size
+        for corner in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+            if min(img.getpixel(corner)[:3]) >= 225:  # only if that corner really is white-ish
+                ImageDraw.floodfill(img, corner, (255, 255, 255, 0), thresh=40)
+    bbox = img.getchannel("A").point(lambda v: 255 if v > 12 else 0).getbbox()
+    if not bbox:
+        raise RuntimeError("The model returned an empty image. Try describing the object differently.")
+    pad = 6
+    box = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(img.width, bbox[2] + pad), min(img.height, bbox[3] + pad))
+    img = img.crop(box)
+    out = io.BytesIO()
+    img.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def generate_object(user_prompt: str, style: str) -> bytes:
+    """One isolated object on a transparent background, cropped to the subject."""
+    client = get_client()
+    if style == "realistic":
+        look = "a realistic photograph with natural light and fine detail"
+    else:
+        look = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[1]
+    base = (
+        f"{user_prompt}. {look}. A single isolated subject, fully visible and centered with empty space "
+        "around it. No ground, no shadow, no scenery, no frame, no text."
+    )
+    attempts = (
+        ("transparent", base + " Transparent background."),
+        ("plain", base + " On a plain pure white background."),
+    )
+    failures = []
+    for model in SKETCH_MODELS:
+        for mode, prompt in attempts:
+            try:
+                kwargs = {"model": model, "prompt": prompt, "n": 1, "size": "1024x1024", "quality": "medium"}
+                if mode == "transparent":
+                    kwargs.update(background="transparent", output_format="png")
+                item = client.images.generate(**kwargs).data[0]
+                if not getattr(item, "b64_json", None):
+                    failures.append(f"{model}: returned no image data")
+                    continue
+                return cutout(base64.b64decode(item.b64_json))
+            except Exception as exc:  # noqa: BLE001
+                text = str(exc)
+                if "moderation_blocked" in text or "safety system" in text:
+                    raise RuntimeError(
+                        "That request was declined by the image model's safety system. "
+                        "Try describing it differently (avoid famous characters and real people)."
+                    ) from exc
+                failures.append(f"{model} ({mode}): {text}")
+    raise RuntimeError("Could not make that object. Details:\n" + "\n".join(failures))
+
+
+@app.route("/layers/make", methods=["POST"])
+def layers_make():
+    """Make an object (transparent cut-out) or a full-page background scene
+    for the collage editor. Returns JSON with an image data URL."""
+    data = request.get_json(silent=True) or {}
+    kind = data.get("kind")
+    prompt = " ".join(str(data.get("prompt", "")).split())[:400]
+    style = data.get("style") if data.get("style") in ART_STYLES else DEFAULT_STYLE
+    if kind not in ("object", "scene") or not prompt:
+        return jsonify(error="Describe what to make first."), 400
 
     try:
-        opacity = max(10, min(100, int(request.form.get("opacity", 100)))) / 100
-    except ValueError:
-        opacity = 1.0
-
-    if not prompt:
-        flash("Please enter a prompt for the layer.", "error")
-        return redirect(url_for("layers_page"))
-
-    blocked = check_generation_allowed("layers_page")
-    if blocked:
-        return blocked
-
-    try:
-        image_bytes = generate_image(prompt, style)
+        message = daily_limit_message(current_uid())
     except Exception as exc:  # noqa: BLE001
-        flash(f"Could not generate layer: {exc}", "error")
-        return redirect(url_for("layers_page"))
+        return jsonify(error=f"Could not check the daily usage limit: {exc}"), 503
+    if message:
+        return jsonify(error=message), 429
+
+    try:
+        if kind == "object":
+            payload, mime = generate_object(prompt, style), "image/png"
+        else:
+            scene = Image.open(io.BytesIO(generate_image(prompt, style))).convert("RGB")
+            buf = io.BytesIO()
+            scene.save(buf, format="JPEG", quality=90)
+            payload, mime = buf.getvalue(), "image/jpeg"
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(error=str(exc)), 502
 
     try:
         record_generation(current_uid())
-    except Exception as exc:  # noqa: BLE001
-        flash(f"Could not record usage: {exc}", "error")
-
-    draft_id = get_or_create_draft_id()
-    LAYER_DRAFTS[draft_id].append({
-        "image_bytes": image_bytes,
-        "opacity": opacity,
-        "prompt": prompt,
-        "style_label": ART_STYLES[style][0],
-    })
-    return redirect(url_for("layers_page"))
+    except Exception:  # noqa: BLE001
+        pass  # the image was made; don't lose it over a counter hiccup
+    return jsonify(image=f"data:{mime};base64," + base64.b64encode(payload).decode("ascii"))
 
 
-@app.route("/layers/opacity", methods=["POST"])
-def layer_opacity():
-    """Change how much one sheet in the current stack shows through, and
-    return the refreshed preview. Sheet 0 is the base, so it stays solid."""
-    layers = get_draft_layers()
-    data = request.get_json(silent=True) or {}
+@app.route("/save-collage", methods=["POST"])
+def save_collage():
+    """Save the flattened collage from the editor as a piece in the gallery."""
+    data_url = request.form.get("collage_data", "")
+    if "," not in data_url:
+        flash("There's nothing to save yet. Add an object or a background first.", "error")
+        return redirect(url_for("layers_page"))
     try:
-        index = int(data["index"])
-        percent = max(10, min(100, int(data["opacity"])))
-    except (KeyError, TypeError, ValueError):
-        abort(400)
-    if not 1 <= index < len(layers):
-        abort(400)
-    layers[index]["opacity"] = percent / 100
-    return jsonify(opacity=percent, preview=preview_data_url(layers))
-
-
-@app.route("/save-layers", methods=["POST"])
-def save_layers():
-    layers = get_draft_layers()
-    if not layers:
-        flash("There are no layers to save yet.", "error")
+        raw = base64.b64decode(data_url.split(",", 1)[1])
+        if len(raw) > 15_000_000:
+            raise ValueError("too large")
+        Image.open(io.BytesIO(raw)).verify()
+    except Exception:  # noqa: BLE001
+        flash("Could not read the collage image. Please try saving again.", "error")
         return redirect(url_for("layers_page"))
 
-    composite_bytes = compose_layers(layers)
-    combined_prompt = " + ".join(layer["prompt"] for layer in layers)
+    try:
+        parts = json.loads(request.form.get("parts", "[]"))
+        parts = parts if isinstance(parts, list) else []
+    except ValueError:
+        parts = []
+    names = [" ".join(str(p.get("name", "")).split())[:80] for p in parts[:24] if isinstance(p, dict)]
+    names = [n for n in names if n]
+    objects = sum(1 for p in parts[:24] if isinstance(p, dict) and p.get("kind") == "object")
+    prompt = " + ".join(names)[:300] or "Collage"
+    title = " ".join(request.form.get("title", "").split())[:120] or (names[0] if names else "Untitled collage")
+    label = f"Collage ({objects} object{'s' if objects != 1 else ''})" if objects else "Collage"
 
     try:
-        save_piece(
-            composite_bytes, combined_prompt, combined_prompt, "layered",
-            f"Layered composition ({len(layers)} layers)",
-            clean_description(request.form.get("description", "")),
-        )
-        LAYER_DRAFTS.pop(session.pop("draft_id", None), None)
+        save_piece(raw, title, prompt, "collage", label, clean_description(request.form.get("description", "")))
     except Exception as exc:  # noqa: BLE001
-        flash(f"Could not save the layered piece: {exc}", "error")
-
+        flash(f"Could not save the collage: {exc}", "error")
+        return redirect(url_for("layers_page"))
     return redirect(url_for("index"))
-
-
-@app.route("/discard-layers", methods=["POST"])
-def discard_layers():
-    LAYER_DRAFTS.pop(session.pop("draft_id", None), None)
-    return redirect(url_for("layers_page"))
 
 
 @app.route("/curate", methods=["GET", "POST"])
