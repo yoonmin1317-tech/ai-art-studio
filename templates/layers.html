@@ -24,6 +24,13 @@
   .sheet-list b { display: block; font-weight: 500; overflow-wrap: anywhere; }
   .sheet-list span { font-size: 12px; color: var(--mute); }
   .save-box { margin-top: 28px; }
+  .sheet-op { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+  .sheet-op input[type="range"] { margin: 0; flex: 1; min-width: 0; }
+  .sheet-op output { width: 46px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .sheet-op .tag { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--mute); }
+  .op-note { margin: -6px 0 26px; font-size: 12px; color: var(--mute); }
+  .op-box { margin: 0 0 4px; padding: 14px 16px 6px; border: 1px solid var(--ink); background: var(--white); }
+  .op-box input[type="range"] { margin-bottom: 8px; }
 
   .opacity-row { display: flex; justify-content: space-between; align-items: baseline; }
   .opacity-row output { font-family: var(--serif); font-size: 1.5rem; }
@@ -60,7 +67,16 @@
         {% for layer in draft_layers %}
           <li>
             <span class="n">{{ '%02d'|format(loop.index) }}</span>
-            <div><b>{{ layer.prompt }}</b><span>{{ layer.style_label }}{% if not loop.first %} · {{ (layer.opacity * 100)|round|int }}% opacity{% endif %}</span></div>
+            <div>
+              <b>{{ layer.prompt }}</b><span>{{ layer.style_label }}{% if loop.first %} · base sheet{% endif %}</span>
+              {% if not loop.first %}
+                <div class="sheet-op">
+                  <span class="tag">Opacity</span>
+                  <input type="range" class="sheet-op-range" data-index="{{ loop.index0 }}" min="10" max="100" value="{{ (layer.opacity * 100)|round|int }}" aria-label="Opacity of sheet {{ loop.index }}">
+                  <output>{{ (layer.opacity * 100)|round|int }}%</output>
+                </div>
+              {% endif %}
+            </div>
           </li>
         {% endfor %}
       </ol>
@@ -83,18 +99,21 @@
       <label class="label" for="layerPrompt">{{ 'Next layer' if draft_layers else 'First layer' }}</label>
       <textarea class="textarea" id="layerPrompt" name="prompt" rows="3" placeholder="A flock of birds silhouetted against the sky" required></textarea>
 
-      <label class="label">Style</label>
-      {% include "_style_chips.html" %}
-
       {% if draft_layers %}
-        <div class="opacity-row">
-          <label class="label" for="layerOpacity">Opacity <small>(how much shows through)</small></label>
-          <output id="opacityValue">55%</output>
+        <div class="op-box">
+          <div class="opacity-row">
+            <label class="label" for="layerOpacity">Opacity of this new sheet</label>
+            <output id="opacityValue">55%</output>
+          </div>
+          <input type="range" id="layerOpacity" name="opacity" min="10" max="100" value="55">
         </div>
-        <input type="range" id="layerOpacity" name="opacity" min="10" max="100" value="55">
+        <p class="op-note">100% fully covers the sheets beneath. Lower lets them show through. You can change any sheet's opacity afterwards from the list on the left.</p>
       {% else %}
         <input type="hidden" name="opacity" value="100">
       {% endif %}
+
+      <label class="label">Style</label>
+      {% include "_style_chips.html" %}
 
       <button type="submit" class="btn block" id="addLayerBtn">{{ 'Add this layer →' if draft_layers else 'Start the stack →' }}</button>
     </form>
@@ -110,5 +129,30 @@
   if (opacitySlider && opacityValue) {
     opacitySlider.addEventListener('input', function () { opacityValue.textContent = opacitySlider.value + '%'; });
   }
+
+  // Change an existing sheet's opacity: the readout follows the slider, and the
+  // preview refreshes when you let go.
+  document.querySelectorAll('.sheet-op-range').forEach(function (range) {
+    const readout = range.parentElement.querySelector('output');
+    range.addEventListener('input', function () { readout.textContent = range.value + '%'; });
+    range.addEventListener('change', function () {
+      range.disabled = true;
+      fetch('{{ url_for("layer_opacity") }}', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ index: +range.dataset.index, opacity: +range.value }),
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (data) {
+        const img = document.querySelector('.table img');
+        if (img) img.src = data.preview;
+        readout.textContent = data.opacity + '%';
+      }).catch(function () {
+        alert('Could not change that sheet\'s opacity. Reload the page and try again.');
+      }).finally(function () { range.disabled = false; });
+    });
+  });
 </script>
 {% endblock %}

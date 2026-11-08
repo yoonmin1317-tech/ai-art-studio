@@ -20,7 +20,7 @@ from google.auth.transport import requests as google_requests
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.oauth2 import id_token as google_id_token
 from flask import (
-    Flask, Response, abort, flash, redirect, render_template, request, session, url_for,
+    Flask, Response, abort, flash, jsonify, redirect, render_template, request, session, url_for,
 )
 from openai import OpenAI
 from PIL import Image
@@ -776,10 +776,11 @@ def serve_image(item_id):
     return resp
 
 
-def compose_layers(layers: list) -> bytes:
+def compose_layers(layers: list, fmt: str = "PNG") -> bytes:
     """Flatten layers onto a white canvas, newest last so it overlaps
     everything beneath it. Each layer's opacity controls how much of the
-    layers below still shows through. Returns PNG bytes."""
+    layers below still shows through. Returns PNG bytes (or a lighter JPEG,
+    used for on-screen previews while you adjust opacity)."""
     base = None
     for layer in layers:
         img = Image.open(io.BytesIO(layer["image_bytes"])).convert("RGBA")
@@ -795,8 +796,15 @@ def compose_layers(layers: list) -> bytes:
         base = Image.alpha_composite(base, img)
 
     out = io.BytesIO()
-    base.convert("RGB").save(out, format="PNG")
+    if fmt == "JPEG":
+        base.convert("RGB").save(out, format="JPEG", quality=88)
+    else:
+        base.convert("RGB").save(out, format="PNG")
     return out.getvalue()
+
+
+def preview_data_url(layers: list) -> str:
+    return "data:image/jpeg;base64," + base64.b64encode(compose_layers(layers, "JPEG")).decode("ascii")
 
 
 def get_draft_layers() -> list:
@@ -883,8 +891,7 @@ def layers_page():
     draft_layers = get_draft_layers()
     draft_preview = None
     if draft_layers:
-        composite_bytes = compose_layers(draft_layers)
-        draft_preview = "data:image/png;base64," + base64.b64encode(composite_bytes).decode("ascii")
+        draft_preview = preview_data_url(draft_layers)
     return render_template(
         "layers.html", draft_layers=draft_layers, draft_preview=draft_preview, **studio_context()
     )
@@ -1012,6 +1019,23 @@ def add_layer():
         "style_label": ART_STYLES[style][0],
     })
     return redirect(url_for("layers_page"))
+
+
+@app.route("/layers/opacity", methods=["POST"])
+def layer_opacity():
+    """Change how much one sheet in the current stack shows through, and
+    return the refreshed preview. Sheet 0 is the base, so it stays solid."""
+    layers = get_draft_layers()
+    data = request.get_json(silent=True) or {}
+    try:
+        index = int(data["index"])
+        percent = max(10, min(100, int(data["opacity"])))
+    except (KeyError, TypeError, ValueError):
+        abort(400)
+    if not 1 <= index < len(layers):
+        abort(400)
+    layers[index]["opacity"] = percent / 100
+    return jsonify(opacity=percent, preview=preview_data_url(layers))
 
 
 @app.route("/save-layers", methods=["POST"])
