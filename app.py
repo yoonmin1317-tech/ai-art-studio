@@ -190,6 +190,13 @@ ART_STYLES = {
         "low-poly 3D render, faceted geometric polygons, flat shaded "
         "surfaces, minimalist stylized digital sculpture look",
     ),
+    "collage": (
+        "Surreal Collage",
+        "surreal cut-paper photo collage, vintage magazine and mid-century "
+        "photographic elements, halftone and paper grain, flat bold shapes of "
+        "sun, moon and desert colour, slightly offset cut edges, dreamlike "
+        "scale shifts, warm retro palette of orange, coral, ochre and deep blue",
+    ),
     "fractal": (
         "Fractal / Generative",
         "algorithmically generated fractal art, infinitely repeating "
@@ -219,6 +226,7 @@ STYLE_BLURBS = {
     "vaporwave": "Pastel neon, retro grids and nostalgic haze.",
     "low_poly": "Faceted polygons with flat, sculpted shading.",
     "fractal": "Endless self-similar patterns that glow.",
+    "collage": "Cut-paper elements in a retro, dreamlike palette.",
 }
 
 # Optional viewpoint for generated objects.
@@ -235,6 +243,7 @@ STYLE_GROUPS = [
     ("Illustration", ["anime", "pixel", "cartoon"]),
     ("Abstract & Experimental", ["abstract_expressionism", "cubism", "surrealism", "geometric_abstraction", "psychedelic"]),
     ("Digital & Generative", ["glitch", "vaporwave", "low_poly", "fractal"]),
+    ("Mixed Media", ["collage"]),
 ]
 
 
@@ -1002,9 +1011,88 @@ def cutout(png_bytes: bytes) -> bytes:
     return out.getvalue()
 
 
-def generate_object(user_prompt: str, style: str, view: str = "") -> bytes:
-    """One isolated object on a transparent background, cropped to the subject."""
+MAX_REFS = 3
+REF_NOTE = (
+    "Use the attached picture(s) only as inspiration for colour palette, mood, "
+    "texture and composition. Do not copy them, and do not reproduce any real "
+    "person or existing artwork from them."
+)
+
+
+def parse_refs(raw) -> list:
+    """Inspiration / photo uploads from the editor: up to MAX_REFS image data
+    URLs, each re-encoded as a bounded PNG. Returns a list of PNG byte strings."""
+    out = []
+    if not isinstance(raw, list):
+        return out
+    for item in raw[:MAX_REFS]:
+        if not isinstance(item, str) or "," not in item:
+            continue
+        try:
+            img = Image.open(io.BytesIO(_data_url_bytes(item, 8_000_000)))
+            img = img.convert("RGBA")
+            img.thumbnail((1024, 1024))
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            out.append(buf.getvalue())
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+def _model_image(client, model: str, prompt: str, refs, **extra) -> bytes:
+    """One image from `model`: an edit guided by `refs` when given, otherwise a
+    plain generation. Returns the raw image bytes."""
+    kwargs = {"model": model, "prompt": prompt, "n": 1, "size": "1024x1024", "quality": "medium"}
+    kwargs.update(extra)
+    if refs:
+        files = []
+        for i, data in enumerate(refs):
+            f = io.BytesIO(data)
+            f.name = f"reference{i + 1}.png"
+            files.append(f)
+        item = client.images.edit(image=files if len(files) > 1 else files[0], **kwargs).data[0]
+    else:
+        item = client.images.generate(**kwargs).data[0]
+    if getattr(item, "b64_json", None):
+        return base64.b64decode(item.b64_json)
+    raise RuntimeError("returned no image data")
+
+
+def _declined(text: str) -> bool:
+    return "moderation_blocked" in text or "safety system" in text
+
+
+DECLINED_MESSAGE = (
+    "That request was declined by the image model's safety system. "
+    "Try describing it differently (avoid famous characters and real people)."
+)
+
+
+def _isolated(prompt_base: str, refs, what: str) -> bytes:
+    """Try transparent, then plain-white backdrop, on each capable model."""
     client = get_client()
+    attempts = (
+        ("transparent", prompt_base + " Transparent background."),
+        ("plain", prompt_base + " On a plain pure white background."),
+    )
+    failures = []
+    for model in SKETCH_MODELS:
+        for mode, prompt in attempts:
+            try:
+                extra = {"background": "transparent", "output_format": "png"} if mode == "transparent" else {}
+                return cutout(_model_image(client, model, prompt, refs, **extra))
+            except Exception as exc:  # noqa: BLE001
+                text = str(exc)
+                if _declined(text):
+                    raise RuntimeError(DECLINED_MESSAGE) from exc
+                failures.append(f"{model} ({mode}): {text}")
+    raise RuntimeError(f"Could not make {what}. Details:\n" + "\n".join(failures))
+
+
+def generate_object(user_prompt: str, style: str, view: str = "", refs=None) -> bytes:
+    """One isolated object on a transparent background, cropped to the subject.
+    `refs` (optional) are inspiration pictures that steer the look."""
     if style == "realistic":
         look = "a realistic photograph with natural light and fine detail"
     else:
@@ -1014,31 +1102,36 @@ def generate_object(user_prompt: str, style: str, view: str = "") -> bytes:
         f"{user_prompt}. {look}.{angle} A single isolated subject, fully visible and centered with empty space "
         "around it. No ground, no shadow, no scenery, no frame, no text."
     )
-    attempts = (
-        ("transparent", base + " Transparent background."),
-        ("plain", base + " On a plain pure white background."),
+    if refs:
+        base = f"{REF_NOTE} {base}"
+    return _isolated(base, refs, "that object")
+
+
+def cut_out_photo(photo: bytes) -> bytes:
+    """Lift the main subject out of an uploaded photo onto transparency."""
+    base = (
+        "Cut out the main subject of this photo and keep it exactly as it is: same "
+        "colours, details and proportions. Remove everything else, including the "
+        "background, ground and shadows. Fully visible, centered, with empty space around it."
     )
+    return _isolated(base, [photo], "a cut-out")
+
+
+def generate_scene(user_prompt: str, style: str, refs=None) -> bytes:
+    """A full-page background scene, optionally guided by inspiration pictures."""
+    prompt = build_scene_prompt(user_prompt, style)
+    if not refs:
+        return generate_image(user_prompt, style, prompt)
+    client = get_client()
     failures = []
     for model in SKETCH_MODELS:
-        for mode, prompt in attempts:
-            try:
-                kwargs = {"model": model, "prompt": prompt, "n": 1, "size": "1024x1024", "quality": "medium"}
-                if mode == "transparent":
-                    kwargs.update(background="transparent", output_format="png")
-                item = client.images.generate(**kwargs).data[0]
-                if not getattr(item, "b64_json", None):
-                    failures.append(f"{model}: returned no image data")
-                    continue
-                return cutout(base64.b64decode(item.b64_json))
-            except Exception as exc:  # noqa: BLE001
-                text = str(exc)
-                if "moderation_blocked" in text or "safety system" in text:
-                    raise RuntimeError(
-                        "That request was declined by the image model's safety system. "
-                        "Try describing it differently (avoid famous characters and real people)."
-                    ) from exc
-                failures.append(f"{model} ({mode}): {text}")
-    raise RuntimeError("Could not make that object. Details:\n" + "\n".join(failures))
+        try:
+            return _model_image(client, model, f"{REF_NOTE} {prompt}", refs)
+        except Exception as exc:  # noqa: BLE001
+            if _declined(str(exc)):
+                raise RuntimeError(DECLINED_MESSAGE) from exc
+            failures.append(f"{model}: {exc}")
+    raise RuntimeError("Could not make that scene. Details:\n" + "\n".join(failures))
 
 
 @app.route("/layers/make", methods=["POST"])
@@ -1050,7 +1143,11 @@ def layers_make():
     prompt = " ".join(str(data.get("prompt", "")).split())[:400]
     style = data.get("style") if data.get("style") in ART_STYLES else DEFAULT_STYLE
     view = data.get("view") if data.get("view") in OBJECT_VIEWS else ""
-    if kind not in ("object", "scene") or not prompt:
+    refs = parse_refs(data.get("refs"))
+    if kind == "cutout":
+        if not refs:
+            return jsonify(error="Add a photo first."), 400
+    elif kind not in ("object", "scene") or not prompt:
         return jsonify(error="Describe what to make first."), 400
 
     try:
@@ -1061,10 +1158,12 @@ def layers_make():
         return jsonify(error=message), 429
 
     try:
-        if kind == "object":
-            payload, mime = generate_object(prompt, style, view), "image/png"
+        if kind == "cutout":
+            payload, mime = cut_out_photo(refs[0]), "image/png"
+        elif kind == "object":
+            payload, mime = generate_object(prompt, style, view, refs), "image/png"
         else:
-            raw = generate_image(prompt, style, build_scene_prompt(prompt, style))
+            raw = generate_scene(prompt, style, refs)
             scene = Image.open(io.BytesIO(raw)).convert("RGB")
             buf = io.BytesIO()
             scene.save(buf, format="JPEG", quality=90)

@@ -67,7 +67,10 @@ python migrate_local_gallery_to_firebase.py
 
 An object compositor, not a stack of full pages. You build a collage from separate layers and place them over each other:
 
-- **One style for every layer.** Pick a style once (all 17 are shown as chips). Everything you generate, objects and scenes alike, uses it, so the collage stays consistent. You can change it any time.
+- **One style for every layer.** Pick a style once (all 18 are shown as chips, including **Surreal Collage**, a cut-paper look). Everything you generate, objects and scenes alike, uses it, so the collage stays consistent. You can change it any time.
+- **Inspiration pictures:** add up to three reference images. New objects and scenes borrow their colours, mood and texture (they are not copied). Untick "Use them when making things" to pause them.
+- **Your own photos:** the Photo tab adds pictures as layers. Tick "Cut out the main subject" to lift the subject off its background (uses one generation).
+- **Overlap and blend:** layers overlap freely. Each one has a blend mode (Multiply, Screen, Overlay, Soft light) and an optional cut-paper edge with a shadow, for that magazine-collage look.
 - **Describe an object:** the model makes a single cut-out on a transparent background (if it can't give real transparency, the white backdrop is knocked out automatically) and crops it to the subject. Optionally choose a view: front, side, three-quarter or from above.
 - **Draw a layer:** a drawing pad with Pen, Marker, Spray, Eraser, Line, Rectangle, Ellipse, Fill, Eyedropper and Text, plus colour, size, opacity and fill-shapes controls. The collage shows faintly underneath, and your drawing lands exactly where you draw it. Only what you draw becomes the layer.
 - **Background:** a solid colour, a generated scene, a drawn background, or plain white.
@@ -76,7 +79,7 @@ An object compositor, not a stack of full pages. You build a collage from separa
 - **Unify the whole collage (optional):** redraws the arranged collage as one cohesive picture in the chosen style, so drawn and generated layers match. You compare before and after, and if you keep it, your arrangement is saved alongside it for the sketch-beside-result slider.
 - **Save:** the flattened collage is hung in the gallery, labelled "Collage (N objects)".
 
-Making an object, a scene, or a unified version counts toward the daily generation limits; drawing and arranging are free. A collage that isn't saved is lost when you leave the page (the browser warns you first).
+Making an object, a scene, a cut-out, or a unified version counts toward the daily generation limits; drawing and arranging are free. A collage that isn't saved is lost when you leave the page (the browser warns you first).
 
 ## Deploying to Render
 

@@ -39,6 +39,16 @@
   .block .chip span { padding: 6px 12px; font-size: 12px; }
   .blurb { font-family: var(--serif); font-style: italic; font-size: 1.15rem; line-height: 1.25; color: var(--mute); margin: 10px 0 0; min-height: 1.3em; }
 
+  .inspo .refs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+  .inspo .ref { position: relative; width: 64px; height: 64px; border: 1px solid var(--ink); background: var(--white) center / cover no-repeat; }
+  .inspo .ref button { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--ink); background: var(--white); font-size: 11px; line-height: 1; cursor: pointer; padding: 0; }
+  .inspo .use { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+  .inspo .use input, .check input { accent-color: var(--ink); margin: 0; }
+  .check { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 13px; cursor: pointer; }
+  .ctl select { flex: 1; height: 30px; font: inherit; font-size: 12.5px; border: 1px solid var(--ink); background: var(--white); padding: 0 8px; }
+  .ctl.tick { gap: 8px; }
+  .ctl.tick label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; cursor: pointer; }
+  .ctl.tick input { accent-color: var(--ink); margin: 0; }
   .tabs { display: flex; border-bottom: 1px solid var(--ink); }
   .tab { flex: 1; padding: 12px 6px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; font: inherit; font-size: 10.5px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: var(--mute); cursor: pointer; }
   .tab.on { color: var(--ink); border-bottom-color: var(--accent); }
@@ -155,9 +165,19 @@
       <p class="blurb" id="styleBlurb"></p>
     </div>
 
+    <div class="block inspo">
+      <p class="eyebrow">Inspiration pictures <small>(optional)</small></p>
+      <p class="note">Add up to three. New objects and scenes borrow their colours, mood and texture. Nothing is copied.</p>
+      <div class="refs" id="refList"></div>
+      <button type="button" class="btn line small" id="refAdd">+ Add pictures</button>
+      <input type="file" id="refFile" accept="image/*" multiple hidden>
+      <label class="use"><input type="checkbox" id="refUse" checked> Use them when making things</label>
+    </div>
+
     <div class="tabs" role="tablist">
       <button type="button" class="tab on" data-pane="describe">Describe</button>
       <button type="button" class="tab" data-pane="draw">Draw</button>
+      <button type="button" class="tab" data-pane="photo">Photo</button>
       <button type="button" class="tab" data-pane="bg">Background</button>
     </div>
 
@@ -179,6 +199,14 @@
     <div class="pane" data-pane="draw" hidden>
       <p class="hint">Open the pad and draw. You can see the collage faintly underneath, and your drawing lands exactly where you draw it. Only what you draw becomes the layer.</p>
       <button type="button" class="btn block" id="drawObjBtn">Open the drawing pad →</button>
+    </div>
+
+    <div class="pane" data-pane="photo" hidden>
+      <p class="hint">Add your own picture as a layer, then size it, turn it and overlap it with the others.</p>
+      <label class="check"><input type="checkbox" id="photoCut"> Cut out the main subject (uses 1 generation)</label>
+      <button type="button" class="btn block" id="photoBtn">Choose photos →</button>
+      <input type="file" id="photoFile" accept="image/*" multiple hidden>
+      <p class="status" id="photoStatus" role="status"></p>
     </div>
 
     <div class="pane" data-pane="bg" hidden>
@@ -203,6 +231,12 @@
       <div class="ctl"><span class="k">Opacity</span><input type="range" id="opRange" min="5" max="100" value="100"><output id="opOut">100%</output></div>
       <div class="ctl"><span class="k">Size</span><input type="range" id="sizeRange" min="4" max="150" value="40"><output id="sizeOut">40%</output></div>
       <div class="ctl"><span class="k">Turn</span><input type="range" id="rotRange" min="-180" max="180" value="0"><output id="rotOut">0°</output></div>
+      <div class="ctl"><span class="k">Blend</span>
+        <select id="blendSel" aria-label="Blend with the layers below">
+          <option value="source-over">Normal</option><option value="multiply">Multiply (darken)</option><option value="screen">Screen (lighten)</option>
+          <option value="overlay">Overlay</option><option value="soft-light">Soft light</option>
+        </select></div>
+      <div class="ctl tick"><span class="k">Edge</span><label><input type="checkbox" id="paperChk"> Cut-paper edge with a shadow</label></div>
       <div class="ctl-buttons">
         <button type="button" class="tbtn" id="flipBtn">Flip</button>
         <button type="button" class="tbtn" id="frontBtn">To front</button>
@@ -349,13 +383,37 @@
     const s = Math.max(CW / img.width, CW / img.height);
     c.drawImage(img, (CW - img.width * s) / 2, (CW - img.height * s) / 2, img.width * s, img.height * s);
   }
+  // A white, paper-like rim around the cut-out, built once per image.
+  const paperCache = new WeakMap();
+  function paperOf(img, w, h) {
+    let pc = paperCache.get(img);
+    if (pc) return pc;
+    const r = Math.max(3, Math.round(Math.max(w, h) * 0.012)), pad = r + 2;
+    const sil = document.createElement('canvas'); sil.width = w; sil.height = h;
+    const sc = sil.getContext('2d');
+    sc.drawImage(img, 0, 0); sc.globalCompositeOperation = 'source-in'; sc.fillStyle = '#fffdf6'; sc.fillRect(0, 0, w, h);
+    pc = document.createElement('canvas'); pc.width = w + pad * 2; pc.height = h + pad * 2;
+    const cc = pc.getContext('2d');
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; cc.drawImage(sil, pad + Math.cos(a) * r, pad + Math.sin(a) * r); }
+    cc.drawImage(img, pad, pad);
+    pc._pad = pad;
+    paperCache.set(img, pc);
+    return pc;
+  }
   function drawObj(c, o, fade) {
     c.save();
     c.globalAlpha = o.opacity * (fade || 1);
+    c.globalCompositeOperation = o.blend || 'source-over';
     c.translate(o.x, o.y);
     c.rotate(o.rot);
     c.scale(o.flip ? -o.scale : o.scale, o.scale);
-    c.drawImage(o.img, -o.w / 2, -o.h / 2);
+    if (o.paper) {
+      const pc = paperOf(o.img, o.w, o.h);
+      c.shadowColor = 'rgba(0,0,0,.38)'; c.shadowBlur = 12; c.shadowOffsetX = 3; c.shadowOffsetY = 7;
+      c.drawImage(pc, -o.w / 2 - pc._pad, -o.h / 2 - pc._pad);
+    } else {
+      c.drawImage(o.img, -o.w / 2, -o.h / 2);
+    }
     c.restore();
   }
   function corners(o) {
@@ -486,7 +544,7 @@
     const n = state.objs.length;
     const o = { id: state.nextId++, name: name, kind: kind, img: img, w: img.width, h: img.height,
       x: CW / 2 + ((n % 5) - 2) * 36, y: CW / 2 + ((n % 3) - 1) * 36, scale: (CW * 0.42) / Math.max(img.width, img.height),
-      rot: 0, opacity: 1, flip: false, visible: true };
+      rot: 0, opacity: 1, flip: false, visible: true, blend: 'source-over', paper: false };
     if (place) Object.assign(o, place);
     state.objs.push(o);
     state.sel = o.id;
@@ -555,7 +613,11 @@
     $('opRange').value = Math.round(o.opacity * 100); $('opOut').textContent = Math.round(o.opacity * 100) + '%';
     $('sizeRange').value = size; $('sizeOut').textContent = size + '%';
     $('rotRange').value = deg; $('rotOut').textContent = deg + '°';
+    $('blendSel').value = o.blend || 'source-over';
+    $('paperChk').checked = !!o.paper;
   }
+  $('blendSel').addEventListener('change', function (e) { const v = e.target.value; edit(function (o) { o.blend = v; }); });
+  $('paperChk').addEventListener('change', function (e) { const v = e.target.checked; edit(function (o) { o.paper = v; }); });
 
   function renderList() {
     const ul = $('objList');
@@ -652,7 +714,8 @@
   }
   function make(kind, prompt, btn, status) {
     if (!prompt.trim()) { status.textContent = 'Describe it first.'; status.className = 'status bad'; return Promise.resolve(null); }
-    return callApi(MAKE_URL, { kind: kind, prompt: prompt, style: curStyle(), view: kind === 'object' ? curView() : '' }, btn, status,
+    const using = $('refUse').checked ? refs.map(function (r) { return r.src; }) : [];
+    return callApi(MAKE_URL, { kind: kind, prompt: prompt, style: curStyle(), view: kind === 'object' ? curView() : '', refs: using }, btn, status,
       'Making it in ' + styleLabel(curStyle()) + '. This usually takes 10 to 30 seconds, and you can keep arranging meanwhile.');
   }
   $('makeObjBtn').addEventListener('click', async function () {
@@ -664,6 +727,71 @@
     const prompt = $('bgPrompt').value.trim();
     const res = await make('scene', prompt, $('makeBgBtn'), $('bgStatus'));
     if (res) { const b = snap(); state.bg = { type: 'image', color: '#ffffff', img: res.img, label: prompt.slice(0, 60) }; commit(b); }
+  });
+
+  // ---------- inspiration pictures + your own photos ----------
+  const refs = [];
+  const MAX_REFS = 3;
+  function readImage(file, max, keepAlpha) {
+    return new Promise(function (res, rej) {
+      if (!file.type || file.type.indexOf('image/') !== 0) { rej(new Error(file.name + ' is not a picture.')); return; }
+      if (file.size > 15 * 1024 * 1024) { rej(new Error(file.name + ' is too large (15 MB max).')); return; }
+      const url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () {
+        const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+        const g = c.getContext('2d');
+        if (!keepAlpha) { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
+        g.drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(keepAlpha ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.9));
+      };
+      im.onerror = function () { URL.revokeObjectURL(url); rej(new Error('Could not open ' + file.name + '.')); };
+      im.src = url;
+    });
+  }
+  function renderRefs() {
+    const box = $('refList'); box.innerHTML = '';
+    refs.forEach(function (r, i) {
+      const d = document.createElement('div'); d.className = 'ref'; d.style.backgroundImage = 'url(' + r.src + ')';
+      const x = document.createElement('button'); x.type = 'button'; x.title = 'Remove'; x.textContent = '✕';
+      x.addEventListener('click', function () { refs.splice(i, 1); renderRefs(); });
+      d.appendChild(x); box.appendChild(d);
+    });
+    $('refAdd').disabled = refs.length >= MAX_REFS;
+    $('refAdd').textContent = refs.length ? '+ Add another' : '+ Add pictures';
+  }
+  $('refAdd').addEventListener('click', function () { $('refFile').click(); });
+  $('refFile').addEventListener('change', async function (e) {
+    const files = Array.from(e.target.files || []); e.target.value = '';
+    for (const f of files) {
+      if (refs.length >= MAX_REFS) break;
+      try { refs.push({ src: await readImage(f, 1024, false) }); } catch (err) { alert(err.message); }
+    }
+    renderRefs();
+  });
+  renderRefs();
+
+  $('photoBtn').addEventListener('click', function () { $('photoFile').click(); });
+  $('photoFile').addEventListener('change', async function (e) {
+    const files = Array.from(e.target.files || []); e.target.value = '';
+    const st = $('photoStatus'), cut = $('photoCut').checked;
+    st.className = 'status'; st.textContent = '';
+    for (const f of files) {
+      try {
+        const src = await readImage(f, cut ? 1024 : 1600, /png|webp|gif/.test(f.type));
+        let img = null;
+        if (cut) {
+          const res = await callApi(MAKE_URL, { kind: 'cutout', style: curStyle(), refs: [src] }, $('photoBtn'), st, 'Cutting out the subject. This usually takes 10 to 30 seconds.');
+          if (!res) return;
+          img = res.img;
+        } else {
+          img = await loadImage(src);
+        }
+        addObject(img, f.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Photo', 'photo');
+        st.textContent = 'Added. Drag it into place.';
+      } catch (err) { st.className = 'status bad'; st.textContent = err.message; return; }
+    }
   });
 
   // ---------- background ----------
