@@ -679,17 +679,28 @@ def build_prompt(user_prompt: str, style: str) -> str:
     return text
 
 
+_PEOPLE_WORDS = re.compile(
+    r"\b(person|people|man|men|woman|women|boy|girl|child|children|kid|kids|"
+    r"crowd|couple|family|figure|figures|human|portrait|face|player|dancer|"
+    r"walker|walking|runner|running|king|queen|soldier|someone|character|"
+    r"animal|dog|cat|bird|horse|tourist|pedestrian|silhouette)s?\b", re.I)
+
+
 def build_scene_prompt(user_prompt: str, style: str) -> str:
-    """Prompt for an empty background scene: the user's words come first, and
-    people or characters appear only if the description asks for them."""
+    """Prompt for a background scene. Image models follow positive wording far
+    better than "don't", so unless the description mentions a person or animal
+    the scene is described as an unpopulated place."""
     if style == "realistic":
         look = "A realistic photograph with natural light and fine detail"
     else:
         look = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[1]
+    if _PEOPLE_WORDS.search(user_prompt):
+        return f"{user_prompt}. {look}. Show exactly what is described. No text or watermarks."
     return (
-        f"{user_prompt}. {look}. Depict exactly this scene and nothing more. "
-        "Do not add people, figures, faces, animals or characters unless the "
-        "description names them; if it says empty, nobody is in the picture. "
+        f"An uninhabited, deserted place: {user_prompt}. {look}. "
+        "A wide environmental view of the location itself, with only its "
+        "architecture, objects, light and sky in the frame. Completely "
+        "unpopulated: no people, no faces, no figures, no animals. "
         "No text or watermarks."
     )
 
