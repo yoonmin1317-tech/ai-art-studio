@@ -71,7 +71,7 @@ An object compositor, not a stack of full pages. You build a collage from separa
 - **Describe an object:** the model makes a single cut-out on a transparent background (if it can't give real transparency, the white backdrop is knocked out automatically) and crops it to the subject. Optionally choose a view: front, side, three-quarter or from above.
 - **Draw a layer:** a drawing pad with Pen, Marker, Spray, Eraser, Line, Rectangle, Ellipse, Fill, Eyedropper and Text, plus colour, size, opacity and fill-shapes controls. The collage shows faintly underneath, and your drawing lands exactly where you draw it. Only what you draw becomes the layer.
 - **Background:** a solid colour, a generated scene, a drawn background, or plain white.
-- **Arrange:** drag to move, drag a corner to resize, drag the round handle to turn, plus opacity, flip, forward/back and duplicate. Undo and redo cover every change.
+- **Arrange:** drag to move, drag a corner to resize, drag the round handle to turn, plus opacity, flip and forward/back. **Duplicate** a layer with the toolbar button, the ⧉ button on its row, Ctrl/Cmd + D, or by holding Alt while dragging it. Undo and redo cover every change.
 - **Flip through layers:** Prev / Next (or the `[` and `]` keys) step through the stack one layer at a time, and **Solo** fades everything else so you can focus.
 - **Unify the whole collage (optional):** redraws the arranged collage as one cohesive picture in the chosen style, so drawn and generated layers match. You compare before and after, and if you keep it, your arrangement is saved alongside it for the sketch-beside-result slider.
 - **Save:** the flattened collage is hung in the gallery, labelled "Collage (N objects)".

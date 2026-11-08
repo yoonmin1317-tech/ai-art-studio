@@ -59,7 +59,7 @@
   .sec-head { display: flex; justify-content: space-between; align-items: baseline; margin: 30px 0 0; padding-bottom: 10px; border-bottom: 1px solid var(--ink); }
   .sec-head h3 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 1.7rem; letter-spacing: -.01em; }
   .objs { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
-  .objs li { display: grid; grid-template-columns: 28px 40px minmax(0, 1fr) 26px 26px 26px; align-items: center; gap: 8px; padding: 7px 8px 7px 4px; border-bottom: 1px solid var(--hair); cursor: pointer; }
+  .objs li { display: grid; grid-template-columns: 28px 40px minmax(0, 1fr) 26px 26px 26px 26px; align-items: center; gap: 8px; padding: 7px 8px 7px 4px; border-bottom: 1px solid var(--hair); cursor: pointer; }
   .objs li.on { background: var(--white); box-shadow: inset 3px 0 0 var(--accent); }
   .objs li.off .nm, .objs li.off canvas { opacity: .35; }
   .objs canvas { width: 40px; height: 40px; background: #fff; border: 1px solid var(--hair); }
@@ -131,6 +131,7 @@
     <div class="toolbar">
       <button type="button" class="tbtn" id="undoBtn" disabled>↶ Undo</button>
       <button type="button" class="tbtn" id="redoBtn" disabled>Redo ↷</button>
+      <button type="button" class="tbtn" id="dupTopBtn" title="Duplicate the selected layer (Ctrl/Cmd + D, or hold Alt while dragging)" disabled>⧉ Duplicate</button>
       <span class="grow"></span>
       <span class="count" id="objCount">No layers yet</span>
     </div>
@@ -141,7 +142,7 @@
       <label class="solo"><input type="checkbox" id="soloChk"> Solo</label>
     </div>
     <div class="desk"><canvas id="stage" width="1024" height="1024" aria-label="Collage canvas"></canvas></div>
-    <p class="stage-hint">Click a layer to select it. Drag to move, drag a corner to resize, drag the round handle to turn. Use Prev/Next (or [ and ]) to flip through layers; Solo fades the rest so you can focus. Arrow keys nudge; Delete removes.</p>
+    <p class="stage-hint">Click a layer to select it. Drag to move, drag a corner to resize, drag the round handle to turn. Use Prev/Next (or [ and ]) to flip through layers; Solo fades the rest so you can focus. Duplicate with the button above, Ctrl/Cmd + D, or hold Alt while dragging. Arrow keys nudge; Delete removes.</p>
   </div>
 
   <div>
@@ -422,10 +423,21 @@
       for (let i = state.objs.length - 1; i >= 0; i--) { if (state.objs[i].visible && hit(state.objs[i], p)) { found = state.objs[i]; break; } }
       state.sel = found ? found.id : null;
       o = found;
-      if (found) drag = { mode: 'move', ox: p.x - found.x, oy: p.y - found.y };
+      if (found && e.altKey) {
+        // Alt-drag: drag out a copy, leaving the original where it was (one undo step)
+        const before = snap();
+        const copy = Object.assign({}, found, { id: state.nextId++, name: found.name.replace(/ copy( \d+)?$/, '') + ' copy' });
+        state.objs.splice(state.objs.indexOf(found) + 1, 0, copy);
+        state.sel = copy.id;
+        drag = { mode: 'move', ox: p.x - copy.x, oy: p.y - copy.y, before: before, moved: true };
+      } else if (found) drag = { mode: 'move', ox: p.x - found.x, oy: p.y - found.y };
       refresh();
     }
-    if (drag) { drag.before = snap(); drag.moved = false; stage.setPointerCapture(e.pointerId); e.preventDefault(); }
+    if (drag) {
+      if (!drag.before) { drag.before = snap(); drag.moved = false; }
+      try { stage.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointers can't be captured */ }
+      e.preventDefault();
+    }
   });
   stage.addEventListener('pointermove', function (e) {
     const p = pos(e), o = selObj();
@@ -486,13 +498,16 @@
   $('frontBtn').addEventListener('click', function () { edit(function (o) { state.objs.splice(state.objs.indexOf(o), 1); state.objs.push(o); }); });
   $('backBtn').addEventListener('click', function () { edit(function (o) { state.objs.splice(state.objs.indexOf(o), 1); state.objs.unshift(o); }); });
   $('delBtn').addEventListener('click', removeSelected);
-  $('dupBtn').addEventListener('click', function () {
-    const o = selObj(); if (!o) return;
-    const before = snap(), c = Object.assign({}, o, { id: state.nextId++, x: o.x + 40, y: o.y + 40 });
+  // copy a layer (same picture, size, turn and opacity), placed just above it and nudged so it's visible
+  function duplicateLayer(o) {
+    if (!o) return;
+    const before = snap(), c = Object.assign({}, o, { id: state.nextId++, name: o.name.replace(/ copy( \d+)?$/, '') + ' copy', x: o.x + 40, y: o.y + 40 });
     state.objs.splice(state.objs.indexOf(o) + 1, 0, c);
     state.sel = c.id;
     commit(before);
-  });
+  }
+  $('dupBtn').addEventListener('click', function () { duplicateLayer(selObj()); });
+  $('dupTopBtn').addEventListener('click', function () { duplicateLayer(selObj()); });
   function removeSelected() {
     const o = selObj(); if (!o) return;
     const before = snap();
@@ -560,14 +575,18 @@
         up.addEventListener('click', function (e) { e.stopPropagation(); const b = snap(); state.objs.splice(idx, 1); state.objs.splice(idx + 1, 0, o); commit(b); });
         const dn = document.createElement('button'); dn.type = 'button'; dn.className = 'ib'; dn.title = 'Move down'; dn.textContent = '↓'; dn.disabled = idx === 0;
         dn.addEventListener('click', function (e) { e.stopPropagation(); const b = snap(); state.objs.splice(idx, 1); state.objs.splice(idx - 1, 0, o); commit(b); });
+        const dup = document.createElement('button'); dup.type = 'button'; dup.className = 'ib'; dup.title = 'Duplicate'; dup.textContent = '⧉';
+        dup.addEventListener('click', function (e) { e.stopPropagation(); duplicateLayer(o); });
         const del = document.createElement('button'); del.type = 'button'; del.className = 'ib'; del.title = 'Delete'; del.textContent = '✕';
         del.addEventListener('click', function (e) { e.stopPropagation(); state.sel = o.id; removeSelected(); });
-        li.append(eye, thumbOf(o), nm, up, dn, del);
+        li.append(eye, thumbOf(o), nm, up, dn, dup, del);
         li.addEventListener('click', function () { state.sel = o.id; refresh(); });
         ul.appendChild(li);
       })(state.objs[i], i);
     }
   }
+
+  function idxSel() { return state.objs.findIndex(function (o) { return o.id === state.sel; }); }
 
   function refresh() {
     render();
@@ -575,6 +594,7 @@
     syncInspector();
     $('undoBtn').disabled = !state.undo.length;
     $('redoBtn').disabled = !state.redo.length;
+    $('dupTopBtn').disabled = idxSel() < 0;
     const n = state.objs.length, idx = state.objs.findIndex(function (o) { return o.id === state.sel; });
     $('objCount').textContent = n ? n + ' layer' + (n === 1 ? '' : 's') : 'No layers yet';
     $('prevBtn').disabled = $('nextBtn').disabled = n < 2 && idx >= 0 || n === 0;
@@ -593,6 +613,7 @@
     if (tag === 'input' || tag === 'textarea' || tag === 'select' || !$('padModal').hidden || !$('unifyModal').hidden) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? $('redoBtn') : $('undoBtn')).click(); return; }
+    if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateLayer(selObj()); return; }
     if (e.key === '[') { cycle(-1); return; }
     if (e.key === ']') { cycle(1); return; }
     const o = selObj(); if (!o) return;
@@ -805,7 +826,7 @@
       if (t) { pctx.save(); pctx.fillStyle = P.color; pctx.globalAlpha = P.alpha; pctx.font = '700 ' + Math.max(16, P.size * 3.2) + 'px Inter, Arial, sans-serif'; pctx.textBaseline = 'middle'; pctx.fillText(t, p.x, p.y); pctx.restore(); P.touched = true; } else { P.undo.pop(); }
       return;
     }
-    pad.setPointerCapture(e.pointerId);
+    try { pad.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointers can't be captured */ }
     P.drawing = true; P.touched = true; P.start = P.last = p;
     if (['line', 'rect', 'ellipse'].indexOf(P.tool) >= 0) {
       P.base = document.createElement('canvas'); P.base.width = P.base.height = PAD; P.base.getContext('2d').drawImage(pad, 0, 0);
