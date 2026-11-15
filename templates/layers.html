@@ -381,6 +381,7 @@
     <div class="tools" id="cutModes">
       <button type="button" class="tbtn on" data-m="free">Freehand</button>
       <button type="button" class="tbtn" data-m="poly">Straight cuts</button>
+      <button type="button" class="tbtn" data-m="rect">Box crop</button>
       <button type="button" class="tbtn" id="cutClear">Start again</button>
     </div>
     <div id="cutWrap"><canvas id="cutCanvas"></canvas></div>
@@ -903,7 +904,7 @@
           img = await loadImage(src);
         }
         addObject(img, f.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Photo', 'photo');
-        st.textContent = 'Added. Drag it into place.';
+        st.textContent = 'Added. To crop it, press ✂ Cut by hand in the layer panel below.';
       } catch (err) { st.className = 'status bad'; st.textContent = err.message; return; }
     }
   });
@@ -984,15 +985,15 @@
   function setCutMode(m) {
     CUT.mode = m; CUT.pts = []; CUT.closed = false;
     document.querySelectorAll('#cutModes .tbtn[data-m]').forEach(function (b) { b.classList.toggle('on', b.dataset.m === m); });
-    $('cutHint').textContent = m === 'free' ? 'Drag around the part you want to keep, like cutting with scissors. Let go to close the shape.' : 'Click to place corners around the part you want. Click the first dot (or double-click) to close the shape.';
+    $('cutHint').textContent = m === 'free' ? 'Drag around the part you want to keep, like cutting with scissors. Let go to close the shape.' : m === 'rect' ? 'Drag a box over the part you want to keep.' : 'Click to place corners around the part you want. Click the first dot (or double-click) to close the shape.';
     drawCut();
   }
   document.querySelectorAll('#cutModes .tbtn[data-m]').forEach(function (b) { b.addEventListener('click', function () { setCutMode(b.dataset.m); }); });
   $('cutClear').addEventListener('click', function () { setCutMode(CUT.mode); });
   cutCv.addEventListener('pointerdown', function (e) {
     const p = cutPos(e);
-    if (CUT.mode === 'free') {
-      CUT.pts = [p]; CUT.closed = false; CUT.drawing = true;
+    if (CUT.mode === 'free' || CUT.mode === 'rect') {
+      CUT.pts = [p]; CUT.start = p; CUT.closed = false; CUT.drawing = true;
       try { cutCv.setPointerCapture(e.pointerId); } catch (x) {}
     } else if (!CUT.closed) {
       if (CUT.pts.length >= 3 && Math.hypot(p.x - CUT.pts[0].x, p.y - CUT.pts[0].y) < 14 * cutCv.width / cutCv.getBoundingClientRect().width) CUT.closed = true;
@@ -1003,9 +1004,17 @@
   cutCv.addEventListener('pointermove', function (e) {
     if (!CUT.drawing) return;
     const p = cutPos(e), l = CUT.pts[CUT.pts.length - 1];
+    if (CUT.mode === 'rect') {
+      const a = CUT.start; CUT.pts = [a, { x: p.x, y: a.y }, p, { x: a.x, y: p.y }]; drawCut(); return;
+    }
     if (Math.hypot(p.x - l.x, p.y - l.y) > 2) { CUT.pts.push(p); drawCut(); }
   });
-  function endCutStroke() { if (!CUT.drawing) return; CUT.drawing = false; if (CUT.pts.length > 8) CUT.closed = true; else CUT.pts = []; drawCut(); }
+  function endCutStroke() {
+    if (!CUT.drawing) return; CUT.drawing = false;
+    const big = CUT.mode === 'rect' ? CUT.pts.length === 4 && Math.abs(CUT.pts[2].x - CUT.pts[0].x) > 8 && Math.abs(CUT.pts[2].y - CUT.pts[0].y) > 8 : CUT.pts.length > 8;
+    if (big) CUT.closed = true; else CUT.pts = [];
+    drawCut();
+  }
   cutCv.addEventListener('pointerup', endCutStroke);
   cutCv.addEventListener('pointercancel', endCutStroke);
   cutCv.addEventListener('dblclick', function () { if (CUT.mode === 'poly' && CUT.pts.length >= 3) { CUT.closed = true; drawCut(); } });
