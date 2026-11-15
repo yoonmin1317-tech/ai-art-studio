@@ -1108,6 +1108,25 @@ def generate_object(user_prompt: str, style: str, view: str = "", refs=None) -> 
     return _isolated(base, refs, "that object")
 
 
+def generate_from_drawing(user_prompt: str, style: str, refs) -> bytes:
+    """A finished object built from the person's own drawing (refs[0]) plus their
+    description. Any further refs are inspiration only."""
+    if style == "realistic":
+        look = "a realistic photograph with natural light and fine detail"
+    else:
+        look = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[1]
+    base = (
+        "The first attached image is a rough hand drawing. Turn it into a finished "
+        f"{user_prompt}, keeping the drawing's shape, pose, proportions and layout. {look}. "
+        "A single isolated subject, fully visible and centered with empty space around it. "
+        "No ground, no shadow, no scenery, no frame, no text."
+    )
+    if len(refs) > 1:
+        base = ("Use the other attached pictures only as inspiration for colour, mood and texture; "
+                "do not copy them. ") + base
+    return _isolated(base, refs, "that object")
+
+
 def cut_out_photo(photo: bytes) -> bytes:
     """Lift the main subject out of an uploaded photo onto transparency."""
     base = (
@@ -1176,6 +1195,9 @@ def layers_make():
     if kind == "cutout":
         if not refs:
             return jsonify(error="Add a photo first."), 400
+    elif kind == "drawing":
+        if not refs or not prompt:
+            return jsonify(error="Draw something and describe it first."), 400
     elif kind not in ("object", "scene", "collage") or not prompt:
         return jsonify(error="Describe what to make first."), 400
 
@@ -1189,6 +1211,8 @@ def layers_make():
     try:
         if kind == "cutout":
             payload, mime = cut_out_photo(refs[0]), "image/png"
+        elif kind == "drawing":
+            payload, mime = generate_from_drawing(prompt, style, refs), "image/png"
         elif kind == "object":
             payload, mime = generate_object(prompt, style, view, refs), "image/png"
         else:

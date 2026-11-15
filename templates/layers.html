@@ -44,6 +44,12 @@
   .txt-in { width: 100%; font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid var(--ink); background: var(--white); resize: vertical; }
   #textCtl .wide { grid-column: 2 / 4; }
   .fontsel { width: 100%; height: 36px; font: inherit; font-size: 15px; border: 1px solid var(--ink); background: var(--white); padding: 0 8px; margin-bottom: 14px; }
+  .ai-row { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hair); }
+  .ai-in { display: flex; gap: 8px; }
+  .ai-in .input { flex: 1; min-width: 0; }
+  #cutWrap { width: min(100%, 720px); margin: 0 auto; border: 1px solid var(--ink); background: repeating-conic-gradient(#fff 0 25%, #eee 0 50%) 0 0 / 18px 18px; }
+  #cutCanvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+  #imgStatus { margin: 2px 0 8px; }
   .inspo .refs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
   .inspo .ref { position: relative; width: 64px; height: 64px; border: 1px solid var(--ink); background: var(--white) center / cover no-repeat; }
   .inspo .ref button { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--ink); background: var(--white); font-size: 11px; line-height: 1; cursor: pointer; padding: 0; }
@@ -210,7 +216,8 @@
 
     <div class="pane" data-pane="photo" hidden>
       <p class="hint">Add your own picture as a layer, then size it, turn it and overlap it with the others.</p>
-      <label class="check"><input type="checkbox" id="photoCut"> Cut out the main subject (uses 1 generation)</label>
+      <label class="check"><input type="checkbox" id="photoHand"> Cut it by hand first (ripped edges, like newspaper art)</label>
+      <label class="check"><input type="checkbox" id="photoCut"> Or let AI cut out the main subject (uses 1 generation)</label>
       <button type="button" class="btn block" id="photoBtn">Choose photos →</button>
       <input type="file" id="photoFile" accept="image/*" multiple hidden>
       <p class="status" id="photoStatus" role="status"></p>
@@ -274,13 +281,19 @@
         </select></div>
       <div class="ctl"><span class="k">Edge</span>
         <select id="edgeSel" aria-label="Edge of the cut-out">
-          <option value="none">Clean</option><option value="rim">Paper rim + shadow</option><option value="torn">Torn paper + shadow</option>
+          <option value="none">Clean</option><option value="shadow">Shadow only</option><option value="rim">Paper rim + shadow</option><option value="torn">Torn paper + shadow</option>
         </select></div>
       <div id="textCtl" hidden>
         <div class="ctl"><span class="k">Words</span><textarea class="txt-in wide" id="txtVal" rows="2" maxlength="120"></textarea></div>
         <div class="ctl"><span class="k">Font</span><select id="txtFontI"><option value="Abril Fatface">Abril Fatface</option><option value="Playfair Display">Playfair Italic</option><option value="DM Serif Display">DM Serif</option><option value="Cormorant Garamond">Cormorant Italic</option><option value="Bebas Neue">Bebas Neue</option><option value="Anton">Anton</option><option value="Special Elite">Special Elite (typewriter)</option><option value="Courier Prime">Courier Prime</option><option value="Caveat">Caveat (handwriting)</option><option value="Permanent Marker">Permanent Marker</option></select></div>
         <div class="ctl tick"><span class="k">Colour</span><label><input type="color" id="txtColorI" aria-label="Text colour"><input type="checkbox" id="txtLabelI"> On a paper label</label></div>
       </div>
+      <div class="ctl-buttons" id="imgTools">
+        <button type="button" class="tbtn" id="cutBtn" title="Cut around the part you want, with torn edges">✂ Cut by hand</button>
+        <button type="button" class="tbtn" id="rmAiBtn" title="AI removes the background (uses 1 generation)">Remove background</button>
+        <button type="button" class="tbtn" id="rmFreeBtn" title="Free: removes a plain or white backdrop">Remove plain backdrop</button>
+      </div>
+      <p class="status" id="imgStatus" role="status"></p>
       <div class="ctl-buttons">
         <button type="button" class="tbtn" id="flipBtn">Flip</button>
         <button type="button" class="tbtn" id="frontBtn">To front</button>
@@ -349,9 +362,36 @@
       <button type="button" class="tbtn" id="padRedo">Redo</button>
       <button type="button" class="tbtn" id="padClear">Clear</button>
     </div>
+    <div class="ai-row" id="padAiRow">
+      <label class="label" for="padDescribe">Or describe it and let AI finish your drawing</label>
+      <div class="ai-in"><input class="input" type="text" id="padDescribe" maxlength="200" placeholder="a pink bicycle with a basket of flowers"><button type="button" class="btn accent" id="padAi">Make it with AI</button></div>
+      <p class="status" id="padStatus" role="status"></p>
+    </div>
     <div class="pad-actions">
       <button type="button" class="btn" id="padUse">Add as layer</button>
       <button type="button" class="btn line" id="padCancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="cutModal" hidden role="dialog" aria-modal="true" aria-label="Cut by hand">
+  <div class="pad-card">
+    <h3>Cut it by hand</h3>
+    <p class="sub" id="cutHint">Drag around the part you want to keep, like cutting with scissors. Let go to close the shape.</p>
+    <div class="tools" id="cutModes">
+      <button type="button" class="tbtn on" data-m="free">Freehand</button>
+      <button type="button" class="tbtn" data-m="poly">Straight cuts</button>
+      <button type="button" class="tbtn" id="cutClear">Start again</button>
+    </div>
+    <div id="cutWrap"><canvas id="cutCanvas"></canvas></div>
+    <div class="opts">
+      <label><input type="checkbox" id="cutTorn" checked> Torn paper edge</label>
+      <label>Roughness <input type="range" id="cutRough" min="1" max="10" value="5"></label>
+      <label><input type="checkbox" id="cutTexture" checked> Paper texture</label>
+    </div>
+    <div class="pad-actions">
+      <button type="button" class="btn" id="cutDone" disabled>Cut it out</button>
+      <button type="button" class="btn line" id="cutCancel">Cancel</button>
     </div>
   </div>
 </div>
@@ -464,7 +504,10 @@
     c.translate(o.x, o.y);
     c.rotate(o.rot);
     c.scale(o.flip ? -o.scale : o.scale, o.scale);
-    if (o.edge === 'rim' || o.edge === 'torn') {
+    if (o.edge === 'shadow') {
+      c.shadowColor = 'rgba(0,0,0,.38)'; c.shadowBlur = 12; c.shadowOffsetX = 3; c.shadowOffsetY = 7;
+      c.drawImage(o.img, -o.w / 2, -o.h / 2);
+    } else if (o.edge === 'rim' || o.edge === 'torn') {
       const pc = edgeOf(o.img, o.w, o.h, o.edge);
       c.shadowColor = 'rgba(0,0,0,.38)'; c.shadowBlur = 12; c.shadowOffsetX = 3; c.shadowOffsetY = 7;
       c.drawImage(pc, -o.w / 2 - pc._pad, -o.h / 2 - pc._pad);
@@ -673,6 +716,8 @@
     $('blendSel').value = o.blend || 'source-over';
     $('edgeSel').value = o.edge || 'none';
     $('textCtl').hidden = o.kind !== 'text';
+    $('imgTools').hidden = o.kind === 'text';
+    $('rmAiBtn').hidden = o.kind === 'paper';
     if (o.kind === 'text' && document.activeElement !== $('txtVal')) {
       $('txtVal').value = o.text; $('txtFontI').value = o.font; $('txtColorI').value = o.color; $('txtLabelI').checked = !!o.label;
     }
@@ -842,6 +887,14 @@
       try {
         const src = await readImage(f, cut ? 1024 : 1600, /png|webp|gif/.test(f.type));
         let img = null;
+        if ($('photoHand').checked) {
+          const whole = await loadImage(src);
+          const r = await cutByHand(whole);
+          if (!r) { st.textContent = 'Cancelled.'; continue; }
+          addObject(r.canvas, f.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Cut-out', 'photo', { edge: 'shadow' });
+          st.textContent = 'Added. Drag it into place.';
+          continue;
+        }
         if (cut) {
           const res = await callApi(MAKE_URL, { kind: 'cutout', style: curStyle(), refs: [src] }, $('photoBtn'), st, 'Cutting out the subject. This usually takes 10 to 30 seconds.');
           if (!res) return;
@@ -905,6 +958,197 @@
     const shape = (document.querySelector('input[name="pshape"]:checked') || {}).value || 'circle';
     const cv = makePaper(shape, paperColor), big = Math.max(cv.width, cv.height);
     addObject(cv, PAPER_NAMES[shape], 'paper', { scale: (CW * (shape === 'strip' ? 0.5 : 0.32)) / big, edge: shape === 'strip' ? 'none' : 'torn', rot: shape === 'strip' ? -0.18 : 0 });
+  });
+
+  // ---------- cut by hand (scissors and torn paper) ----------
+  const cutModal = $('cutModal'), cutCv = $('cutCanvas'), cutCtx = cutCv.getContext('2d');
+  const CUT = { img: null, k: 1, mode: 'free', pts: [], closed: false, drawing: false, res: null };
+  function cutPos(e) { const r = cutCv.getBoundingClientRect(); return { x: (e.clientX - r.left) * cutCv.width / r.width, y: (e.clientY - r.top) * cutCv.height / r.height }; }
+  function drawCut() {
+    const g = cutCtx, W = cutCv.width, H = cutCv.height;
+    g.clearRect(0, 0, W, H); g.drawImage(CUT.img, 0, 0, W, H);
+    const pts = CUT.pts;
+    if (pts.length > 1) {
+      if (CUT.closed) {
+        g.save(); g.fillStyle = 'rgba(255,255,255,.72)'; g.beginPath(); g.rect(0, 0, W, H);
+        pts.forEach(function (p, i) { i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); }); g.closePath(); g.fill('evenodd'); g.restore();
+      }
+      g.save(); g.lineWidth = 2; g.strokeStyle = '#cf3f1c'; g.setLineDash([7, 5]); g.beginPath();
+      pts.forEach(function (p, i) { i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); });
+      if (CUT.closed) g.closePath();
+      g.stroke(); g.restore();
+    }
+    if (CUT.mode === 'poly' && !CUT.closed) { g.fillStyle = '#cf3f1c'; pts.forEach(function (p, i) { g.beginPath(); g.arc(p.x, p.y, i === 0 ? 7 : 4, 0, 7); g.fill(); }); }
+    $('cutDone').disabled = !CUT.closed;
+  }
+  function setCutMode(m) {
+    CUT.mode = m; CUT.pts = []; CUT.closed = false;
+    document.querySelectorAll('#cutModes .tbtn[data-m]').forEach(function (b) { b.classList.toggle('on', b.dataset.m === m); });
+    $('cutHint').textContent = m === 'free' ? 'Drag around the part you want to keep, like cutting with scissors. Let go to close the shape.' : 'Click to place corners around the part you want. Click the first dot (or double-click) to close the shape.';
+    drawCut();
+  }
+  document.querySelectorAll('#cutModes .tbtn[data-m]').forEach(function (b) { b.addEventListener('click', function () { setCutMode(b.dataset.m); }); });
+  $('cutClear').addEventListener('click', function () { setCutMode(CUT.mode); });
+  cutCv.addEventListener('pointerdown', function (e) {
+    const p = cutPos(e);
+    if (CUT.mode === 'free') {
+      CUT.pts = [p]; CUT.closed = false; CUT.drawing = true;
+      try { cutCv.setPointerCapture(e.pointerId); } catch (x) {}
+    } else if (!CUT.closed) {
+      if (CUT.pts.length >= 3 && Math.hypot(p.x - CUT.pts[0].x, p.y - CUT.pts[0].y) < 14 * cutCv.width / cutCv.getBoundingClientRect().width) CUT.closed = true;
+      else CUT.pts.push(p);
+    }
+    drawCut();
+  });
+  cutCv.addEventListener('pointermove', function (e) {
+    if (!CUT.drawing) return;
+    const p = cutPos(e), l = CUT.pts[CUT.pts.length - 1];
+    if (Math.hypot(p.x - l.x, p.y - l.y) > 2) { CUT.pts.push(p); drawCut(); }
+  });
+  function endCutStroke() { if (!CUT.drawing) return; CUT.drawing = false; if (CUT.pts.length > 8) CUT.closed = true; else CUT.pts = []; drawCut(); }
+  cutCv.addEventListener('pointerup', endCutStroke);
+  cutCv.addEventListener('pointercancel', endCutStroke);
+  cutCv.addEventListener('dblclick', function () { if (CUT.mode === 'poly' && CUT.pts.length >= 3) { CUT.closed = true; drawCut(); } });
+
+  // Points along the cut every few pixels, bumped sideways by smooth + sharp noise.
+  function roughen(poly, amp, seed) {
+    const rnd = prng(seed), n = poly.length, p1 = rnd() * 6, p2 = rnd() * 6, out = [];
+    for (let i = 0; i < n; i++) {
+      const a = poly[(i + n - 1) % n], b = poly[(i + 1) % n];
+      let nx = -(b.y - a.y), ny = b.x - a.x; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+      const d = amp * (Math.sin(i * 0.09 + p1) * 0.55 + Math.sin(i * 0.23 + p2) * 0.3 + (rnd() - 0.5) * 0.9);
+      out.push({ x: poly[i].x + nx * d, y: poly[i].y + ny * d });
+    }
+    return out;
+  }
+  function densify(poly, step) {
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
+      for (let j = 0; j < n; j++) out.push({ x: a.x + (b.x - a.x) * j / n, y: a.y + (b.y - a.y) * j / n });
+    }
+    return out;
+  }
+  function buildCut(img, poly, torn, rough, texture) {
+    const base = Math.max(img.width, img.height), amp = torn ? base * 0.0018 * rough : 0;
+    const dense = densify(poly, Math.max(2, base / 400));
+    const outer = torn ? roughen(dense, amp, 11) : dense, inner = torn ? roughen(dense, amp * 0.8, 29) : dense;
+    const rimW = torn ? amp * 1.5 + 2 : 0, margin = Math.ceil(amp * 1.6 + rimW) + 6;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    outer.forEach(function (p) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); });
+    x0 = Math.floor(x0 - margin); y0 = Math.floor(y0 - margin); x1 = Math.ceil(x1 + margin); y1 = Math.ceil(y1 + margin);
+    const c = document.createElement('canvas'); c.width = x1 - x0; c.height = y1 - y0;
+    const g = c.getContext('2d'), rnd = prng(7);
+    g.translate(-x0, -y0);
+    const path = function (pts) { g.beginPath(); pts.forEach(function (p, i) { i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); }); g.closePath(); };
+    g.save(); path(outer); g.clip(); g.drawImage(img, 0, 0);
+    if (torn) {
+      path(inner); g.lineJoin = 'round'; g.lineWidth = rimW * 2; g.strokeStyle = '#f7f2e6'; g.stroke();
+      g.lineWidth = 1;
+      for (let i = 0; i < outer.length; i += 2) {      // paper fibres along the tear
+        const p = outer[i], a = rnd() * 6.28, l = rimW * (0.3 + rnd() * 0.8);
+        g.strokeStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x + Math.cos(a) * l, p.y + Math.sin(a) * l); g.stroke();
+      }
+    }
+    g.restore();
+    if (texture) {
+      g.save(); g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(236,222,190,.13)'; g.fillRect(x0, y0, c.width, c.height);
+      const sz = Math.max(1, base / 700), count = Math.round(c.width * c.height / 140);
+      for (let i = 0; i < count; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,.06)' : 'rgba(255,255,255,.11)'; g.fillRect(x0 + rnd() * c.width, y0 + rnd() * c.height, sz * (1 + rnd() * 2), sz * (1 + rnd() * 2)); }
+      g.restore();
+    }
+    return { canvas: c, cx: x0 + c.width / 2, cy: y0 + c.height / 2 };
+  }
+  function closeCut(result) { cutModal.hidden = true; document.body.style.overflow = ''; const r = CUT.res; CUT.res = null; if (r) r(result); }
+  $('cutCancel').addEventListener('click', function () { closeCut(null); });
+  $('cutDone').addEventListener('click', function () {
+    if (!CUT.closed) return;
+    const k = CUT.k, poly = CUT.pts.map(function (p) { return { x: p.x / k, y: p.y / k }; });
+    closeCut(buildCut(CUT.img, poly, $('cutTorn').checked, +$('cutRough').value, $('cutTexture').checked));
+  });
+  // Opens the cutting board for an image; resolves with { canvas, cx, cy } or null if cancelled.
+  function cutByHand(img) {
+    return new Promise(function (resolve) {
+      CUT.img = img; CUT.res = resolve;
+      CUT.k = Math.min(1, 760 / Math.max(img.width, img.height));
+      cutCv.width = Math.max(1, Math.round(img.width * CUT.k)); cutCv.height = Math.max(1, Math.round(img.height * CUT.k));
+      cutModal.hidden = false; document.body.style.overflow = 'hidden';
+      setCutMode('free');
+    });
+  }
+
+  // Swap the picture inside an existing layer, keeping its size and place.
+  function putImage(o, cv, cx, cy, edgeIfNone) {
+    const before = snap();
+    if (cx !== undefined) {
+      const dx = (cx - o.w / 2) * (o.flip ? -1 : 1) * o.scale, dy = (cy - o.h / 2) * o.scale, cs = Math.cos(o.rot), sn = Math.sin(o.rot);
+      o.x += dx * cs - dy * sn; o.y += dx * sn + dy * cs;
+    } else {
+      o.scale = Math.max(o.w, o.h) * o.scale / Math.max(cv.width, cv.height);
+    }
+    o.img = cv; o.w = cv.width; o.h = cv.height;
+    if (edgeIfNone && (!o.edge || o.edge === 'none')) o.edge = edgeIfNone;
+    commit(before);
+  }
+  $('cutBtn').addEventListener('click', async function () {
+    const o = selObj(); if (!o) return;
+    const id = o.id, r = await cutByHand(o.img);
+    const cur = selObj(); if (!r || !cur || cur.id !== id) return;
+    putImage(cur, r.canvas, r.cx, r.cy, 'shadow');
+  });
+
+  // ---------- background remover ----------
+  function layerCanvas(o, max) {
+    const k = Math.min(1, max / Math.max(o.w, o.h)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(o.w * k)); c.height = Math.max(1, Math.round(o.h * k));
+    c.getContext('2d').drawImage(o.img, 0, 0, c.width, c.height);
+    return c;
+  }
+  $('rmAiBtn').addEventListener('click', async function () {
+    const o = selObj(); if (!o) return;
+    const id = o.id, st = $('imgStatus');
+    const res = await callApi(MAKE_URL, { kind: 'cutout', style: curStyle(), refs: [layerCanvas(o, 1024).toDataURL('image/png')] }, $('rmAiBtn'), st, 'Removing the background. This usually takes 10 to 30 seconds.');
+    const cur = selObj(); if (!res || !cur || cur.id !== id) return;
+    putImage(cur, res.img);
+  });
+  // Free: flood-fill the plain backdrop in from the corners, then crop to what is left.
+  function removeBackdrop(o) {
+    const c = layerCanvas(o, 1600), W = c.width, H = c.height, g = c.getContext('2d', { willReadFrequently: true });
+    const im = g.getImageData(0, 0, W, H), d = im.data, seen = new Uint8Array(W * H), TOL = 44 * 44 * 3 / 3;
+    const dist = function (i, r, gg, b) { const dr = d[i] - r, dg = d[i + 1] - gg, db = d[i + 2] - b; return dr * dr + dg * dg + db * db; };
+    const stack = [];
+    [[0, 0], [W - 1, 0], [0, H - 1], [W - 1, H - 1]].forEach(function (pt) {
+      const si = (pt[1] * W + pt[0]) * 4;
+      if (d[si + 3] < 10) return;
+      const r = d[si], gg = d[si + 1], b = d[si + 2];
+      stack.push(pt[1] * W + pt[0]);
+      while (stack.length) {
+        const p = stack.pop();
+        if (seen[p]) continue;
+        const i = p * 4;
+        if (d[i + 3] >= 10 && dist(i, r, gg, b) > TOL * 3) continue;
+        seen[p] = 1;
+        const x = p % W, y = (p - x) / W;
+        if (x > 0) stack.push(p - 1); if (x < W - 1) stack.push(p + 1); if (y > 0) stack.push(p - W); if (y < H - 1) stack.push(p + W);
+      }
+    });
+    let gone = 0; for (let p = 0; p < W * H; p++) if (seen[p]) gone++;
+    if (gone < W * H * 0.02) return null;
+    for (let p = 0; p < W * H; p++) {                 // clear the backdrop and a one-pixel halo
+      if (seen[p]) { d[p * 4 + 3] = 0; continue; }
+      const x = p % W, y = (p - x) / W;
+      const edge = (x > 0 && seen[p - 1]) || (x < W - 1 && seen[p + 1]) || (y > 0 && seen[p - W]) || (y < H - 1 && seen[p + W]);
+      if (edge) d[p * 4 + 3] = 120;
+    }
+    g.putImageData(im, 0, 0);
+    return trim(c);
+  }
+  $('rmFreeBtn').addEventListener('click', function () {
+    const o = selObj(), st = $('imgStatus'); if (!o) return;
+    const r = removeBackdrop(o);
+    if (!r) { st.className = 'status bad'; st.textContent = 'That picture has no plain backdrop to remove. Try the AI remover, or cut it by hand.'; return; }
+    putImage(o, r.canvas); st.className = 'status'; st.textContent = 'Backdrop removed.';
   });
 
   // ---------- text layers ----------
@@ -1032,6 +1276,7 @@
     pctx.clearRect(0, 0, PAD, PAD);
     $('padWrap').classList.toggle('solid', mode === 'bg');
     $('underLabel').hidden = mode === 'bg';
+    $('padAiRow').hidden = mode === 'bg'; $('padStatus').textContent = '';
     $('padTitle').textContent = mode === 'bg' ? 'Draw a background' : 'Draw a layer';
     $('padSub').textContent = mode === 'bg' ? 'This fills the whole canvas, drawn on white paper.' : 'Draw on the clear pad. The collage shows faintly underneath, and your drawing lands exactly where you draw it.';
     $('padUse').textContent = mode === 'bg' ? 'Use as background' : 'Add as layer';
@@ -1165,6 +1410,24 @@
       // land exactly where it was drawn, at the size it was drawn
       addObject(img, 'Drawing ' + (++drawingCount), 'drawing', { x: (cut.x0 + cut.canvas.width / 2) * F, y: (cut.y0 + cut.canvas.height / 2) * F, scale: F });
     }
+    closePad();
+  });
+
+  $('padAi').addEventListener('click', async function () {
+    const st = $('padStatus'), text = $('padDescribe').value.trim();
+    if (!P.touched) { st.className = 'status bad'; st.textContent = 'Draw something first.'; return; }
+    if (!text) { st.className = 'status bad'; st.textContent = 'Say what it is, for example "a pink bicycle".'; $('padDescribe').focus(); return; }
+    const cut = trim(pad);
+    if (!cut) { st.className = 'status bad'; st.textContent = 'There is nothing drawn on the pad yet.'; return; }
+    const flat = document.createElement('canvas'); flat.width = flat.height = PAD;
+    const f = flat.getContext('2d'); f.fillStyle = '#fff'; f.fillRect(0, 0, PAD, PAD); f.drawImage(pad, 0, 0);
+    const extra = $('refUse').checked ? refs.slice(0, 2).map(function (r) { return r.src; }) : [];
+    const res = await callApi(MAKE_URL, { kind: 'drawing', prompt: text, style: curStyle(), refs: [flat.toDataURL('image/png')].concat(extra) }, $('padAi'), st,
+      'Finishing your drawing in ' + styleLabel(curStyle()) + '. This usually takes 10 to 30 seconds.');
+    if (!res) return;
+    const drawn = Math.max(cut.canvas.width, cut.canvas.height) * F * 1.1;
+    addObject(res.img, text.slice(0, 60), 'object', { x: (cut.x0 + cut.canvas.width / 2) * F, y: (cut.y0 + cut.canvas.height / 2) * F, scale: drawn / Math.max(res.img.width, res.img.height) });
+    $('padDescribe').value = '';
     closePad();
   });
 
