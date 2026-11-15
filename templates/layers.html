@@ -2,6 +2,7 @@
 {% block title %}Layers · AI Art Studio{% endblock %}
 
 {% block head %}
+<link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Anton&family=Bebas+Neue&family=Caveat:wght@600&family=Cormorant+Garamond:ital,wght@1,600&family=DM+Serif+Display:ital@0;1&family=Courier+Prime:wght@700&family=Permanent+Marker&family=Playfair+Display:ital,wght@1,700&family=Special+Elite&display=swap" rel="stylesheet">
 <style>
   [hidden] { display: none !important; }
   .room-head { padding: clamp(36px, 5vw, 70px) var(--pad) 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 30px; flex-wrap: wrap; }
@@ -39,6 +40,10 @@
   .block .chip span { padding: 6px 12px; font-size: 12px; }
   .blurb { font-family: var(--serif); font-style: italic; font-size: 1.15rem; line-height: 1.25; color: var(--mute); margin: 10px 0 0; min-height: 1.3em; }
 
+  .shapes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .txt-in { width: 100%; font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid var(--ink); background: var(--white); resize: vertical; }
+  #textCtl .wide { grid-column: 2 / 4; }
+  .fontsel { width: 100%; height: 36px; font: inherit; font-size: 15px; border: 1px solid var(--ink); background: var(--white); padding: 0 8px; margin-bottom: 14px; }
   .inspo .refs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
   .inspo .ref { position: relative; width: 64px; height: 64px; border: 1px solid var(--ink); background: var(--white) center / cover no-repeat; }
   .inspo .ref button { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--ink); background: var(--white); font-size: 11px; line-height: 1; cursor: pointer; padding: 0; }
@@ -49,8 +54,8 @@
   .ctl.tick { gap: 8px; }
   .ctl.tick label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; cursor: pointer; }
   .ctl.tick input { accent-color: var(--ink); margin: 0; }
-  .tabs { display: flex; border-bottom: 1px solid var(--ink); }
-  .tab { flex: 1; padding: 12px 6px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; font: inherit; font-size: 10.5px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: var(--mute); cursor: pointer; }
+  .tabs { display: flex; border-bottom: 1px solid var(--ink); overflow-x: auto; }
+  .tab { flex: 1 0 auto; padding: 12px 11px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; font: inherit; font-size: 10.5px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: var(--mute); cursor: pointer; }
   .tab.on { color: var(--ink); border-bottom-color: var(--accent); }
   .pane { padding: 22px 0 6px; }
   .pane .textarea { min-height: 64px; margin-bottom: 16px; }
@@ -178,6 +183,8 @@
       <button type="button" class="tab on" data-pane="describe">Describe</button>
       <button type="button" class="tab" data-pane="draw">Draw</button>
       <button type="button" class="tab" data-pane="photo">Photo</button>
+      <button type="button" class="tab" data-pane="paper">Paper</button>
+      <button type="button" class="tab" data-pane="text">Text</button>
       <button type="button" class="tab" data-pane="bg">Background</button>
     </div>
 
@@ -209,14 +216,43 @@
       <p class="status" id="photoStatus" role="status"></p>
     </div>
 
+    <div class="pane" data-pane="paper" hidden>
+      <p class="hint">Cut-paper shapes to build up a collage: dots, circles, strips of tape. They start with a torn edge, and you can change that.</p>
+      <div class="shapes" id="shapeChips">
+        <label class="chip"><input type="radio" name="pshape" value="circle" checked><span>Circle</span></label>
+        <label class="chip"><input type="radio" name="pshape" value="dots"><span>Polka dots</span></label>
+        <label class="chip"><input type="radio" name="pshape" value="half"><span>Half circle</span></label>
+        <label class="chip"><input type="radio" name="pshape" value="arch"><span>Arch</span></label>
+        <label class="chip"><input type="radio" name="pshape" value="rect"><span>Rectangle</span></label>
+        <label class="chip"><input type="radio" name="pshape" value="strip"><span>Tape strip</span></label>
+        <label class="chip"><input type="radio" name="pshape" value="ring"><span>Ring</span></label>
+      </div>
+      <label class="label">Paper colour</label>
+      <div class="swatches" id="paperSwatches" style="margin-bottom:16px"></div>
+      <button type="button" class="btn block" id="paperBtn">Add the paper →</button>
+    </div>
+
+    <div class="pane" data-pane="text" hidden>
+      <p class="hint">Write on the collage. Text stays editable: select it any time to change the words, font or colour.</p>
+      <label class="label" for="txtNew">Words</label>
+      <textarea class="textarea" id="txtNew" rows="2" placeholder="French Laundry" maxlength="120"></textarea>
+      <label class="label" for="txtFont">Font</label>
+      <select class="fontsel" id="txtFont"><option value="Abril Fatface">Abril Fatface</option><option value="Playfair Display">Playfair Italic</option><option value="DM Serif Display">DM Serif</option><option value="Cormorant Garamond">Cormorant Italic</option><option value="Bebas Neue">Bebas Neue</option><option value="Anton">Anton</option><option value="Special Elite">Special Elite (typewriter)</option><option value="Courier Prime">Courier Prime</option><option value="Caveat">Caveat (handwriting)</option><option value="Permanent Marker">Permanent Marker</option></select>
+      <label class="label">Colour</label>
+      <div class="row"><input type="color" id="txtColor" value="#1d1d1f"><div class="swatches" id="txtSwatches"></div></div>
+      <label class="check"><input type="checkbox" id="txtLabel"> On a paper label</label>
+      <button type="button" class="btn block" id="txtBtn">Add the text →</button>
+    </div>
+
     <div class="pane" data-pane="bg" hidden>
       <p class="hint" id="bgNow">Background: plain white.</p>
       <label class="label">A colour</label>
       <div class="row"><input type="color" id="bgColor" value="#ece7dc"><div class="swatches" id="bgSwatches"></div></div>
-      <label class="label" for="bgPrompt">Or make a scene</label>
-      <textarea class="textarea" id="bgPrompt" rows="2" placeholder="An empty street at dusk" maxlength="400"></textarea>
+      <label class="label" for="bgPrompt">Or make a scene or a whole collage</label>
+      <textarea class="textarea" id="bgPrompt" rows="2" placeholder="An empty street at dusk, or: a woman among flowers, teal paper dots" maxlength="400"></textarea>
       <div class="row">
         <button type="button" class="btn" id="makeBgBtn">Make the scene</button>
+        <button type="button" class="btn accent" id="makeCollageBtn" title="A whole mixed-media collage in one go, with faces, flowers, paper and ephemera">Make a full collage</button>
         <button type="button" class="btn line" id="drawBgBtn">Draw a background</button>
         <button type="button" class="btn line small" id="clearBgBtn">Plain white</button>
       </div>
@@ -236,7 +272,15 @@
           <option value="source-over">Normal</option><option value="multiply">Multiply (darken)</option><option value="screen">Screen (lighten)</option>
           <option value="overlay">Overlay</option><option value="soft-light">Soft light</option>
         </select></div>
-      <div class="ctl tick"><span class="k">Edge</span><label><input type="checkbox" id="paperChk"> Cut-paper edge with a shadow</label></div>
+      <div class="ctl"><span class="k">Edge</span>
+        <select id="edgeSel" aria-label="Edge of the cut-out">
+          <option value="none">Clean</option><option value="rim">Paper rim + shadow</option><option value="torn">Torn paper + shadow</option>
+        </select></div>
+      <div id="textCtl" hidden>
+        <div class="ctl"><span class="k">Words</span><textarea class="txt-in wide" id="txtVal" rows="2" maxlength="120"></textarea></div>
+        <div class="ctl"><span class="k">Font</span><select id="txtFontI"><option value="Abril Fatface">Abril Fatface</option><option value="Playfair Display">Playfair Italic</option><option value="DM Serif Display">DM Serif</option><option value="Cormorant Garamond">Cormorant Italic</option><option value="Bebas Neue">Bebas Neue</option><option value="Anton">Anton</option><option value="Special Elite">Special Elite (typewriter)</option><option value="Courier Prime">Courier Prime</option><option value="Caveat">Caveat (handwriting)</option><option value="Permanent Marker">Permanent Marker</option></select></div>
+        <div class="ctl tick"><span class="k">Colour</span><label><input type="color" id="txtColorI" aria-label="Text colour"><input type="checkbox" id="txtLabelI"> On a paper label</label></div>
+      </div>
       <div class="ctl-buttons">
         <button type="button" class="tbtn" id="flipBtn">Flip</button>
         <button type="button" class="tbtn" id="frontBtn">To front</button>
@@ -359,12 +403,19 @@
     state.sel = state.objs.some(function (o) { return o.id === s.sel; }) ? s.sel : null;
   }
   function dropUnified() { if (state.unifiedUse) { state.unifiedUse = false; $('unifyStatus').textContent = 'You changed the collage, so the unified version was set aside.'; $('unifyStatus').className = 'status'; } }
+  // What the unified picture was made from: everything except text layers.
+  function sigNoText(s) {
+    return JSON.stringify([s.bg.type, s.bg.color, s.bg.label, s.objs.filter(function (o) { return o.kind !== 'text'; }).map(function (o) {
+      return [o.id, o.x, o.y, o.scale, o.rot, o.opacity, o.flip, o.visible, o.blend, o.edge];
+    })]);
+  }
   function commit(before) {
+    const textOnly = sigNoText(before) === sigNoText(snap());
     state.undo.push(before);
     if (state.undo.length > MAX_UNDO) state.undo.shift();
     state.redo = [];
     state.dirty = true;
-    dropUnified();
+    if (!textOnly) dropUnified();
     refresh();
   }
   function step(from, to) {
@@ -383,21 +434,27 @@
     const s = Math.max(CW / img.width, CW / img.height);
     c.drawImage(img, (CW - img.width * s) / 2, (CW - img.height * s) / 2, img.width * s, img.height * s);
   }
-  // A white, paper-like rim around the cut-out, built once per image.
-  const paperCache = new WeakMap();
-  function paperOf(img, w, h) {
-    let pc = paperCache.get(img);
-    if (pc) return pc;
-    const r = Math.max(3, Math.round(Math.max(w, h) * 0.012)), pad = r + 2;
+  // A white paper rim (clean or torn) around the cut-out, built once per image.
+  const edgeCache = new WeakMap();
+  function prng(seed) { let t = seed >>> 0; return function () { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; }
+  function edgeOf(img, w, h, mode) {
+    let cache = edgeCache.get(img); if (!cache) { cache = {}; edgeCache.set(img, cache); }
+    if (cache[mode]) return cache[mode];
+    const base = Math.max(w, h), r = Math.max(3, Math.round(base * (mode === 'torn' ? 0.02 : 0.012))), pad = Math.ceil(r * 1.4) + 3;
     const sil = document.createElement('canvas'); sil.width = w; sil.height = h;
     const sc = sil.getContext('2d');
     sc.drawImage(img, 0, 0); sc.globalCompositeOperation = 'source-in'; sc.fillStyle = '#fffdf6'; sc.fillRect(0, 0, w, h);
-    pc = document.createElement('canvas'); pc.width = w + pad * 2; pc.height = h + pad * 2;
+    const pc = document.createElement('canvas'); pc.width = w + pad * 2; pc.height = h + pad * 2;
     const cc = pc.getContext('2d');
-    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; cc.drawImage(sil, pad + Math.cos(a) * r, pad + Math.sin(a) * r); }
+    if (mode === 'torn') {
+      const rnd = prng(w * 31 + h);
+      for (let i = 0; i < 110; i++) { const a = rnd() * Math.PI * 2, d = r * (0.2 + rnd() * 0.95); cc.drawImage(sil, pad + Math.cos(a) * d, pad + Math.sin(a) * d); }
+    } else {
+      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; cc.drawImage(sil, pad + Math.cos(a) * r, pad + Math.sin(a) * r); }
+    }
     cc.drawImage(img, pad, pad);
     pc._pad = pad;
-    paperCache.set(img, pc);
+    cache[mode] = pc;
     return pc;
   }
   function drawObj(c, o, fade) {
@@ -407,8 +464,8 @@
     c.translate(o.x, o.y);
     c.rotate(o.rot);
     c.scale(o.flip ? -o.scale : o.scale, o.scale);
-    if (o.paper) {
-      const pc = paperOf(o.img, o.w, o.h);
+    if (o.edge === 'rim' || o.edge === 'torn') {
+      const pc = edgeOf(o.img, o.w, o.h, o.edge);
       c.shadowColor = 'rgba(0,0,0,.38)'; c.shadowBlur = 12; c.shadowOffsetX = 3; c.shadowOffsetY = 7;
       c.drawImage(pc, -o.w / 2 - pc._pad, -o.h / 2 - pc._pad);
     } else {
@@ -428,14 +485,14 @@
     return { x: o.x + hh * sn, y: o.y - hh * cs };
   }
 
-  function render(withHandles) {
+  function render(withHandles, skipText) {
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, CW, CW);
     if (state.bg.type === 'color') { ctx.fillStyle = state.bg.color; ctx.fillRect(0, 0, CW, CW); }
     else if (state.bg.type === 'image' && state.bg.img) drawCover(ctx, state.bg.img);
     const solo = state.solo && withHandles !== false && selObj();
-    state.objs.forEach(function (o) { if (o.visible) drawObj(ctx, o, solo && o.id !== state.sel ? 0.13 : 1); });
+    state.objs.forEach(function (o) { if (o.visible && !(skipText && o.kind === 'text')) drawObj(ctx, o, solo && o.id !== state.sel ? 0.13 : 1); });
     ctx.globalAlpha = 1;
 
     const o = selObj();
@@ -544,7 +601,7 @@
     const n = state.objs.length;
     const o = { id: state.nextId++, name: name, kind: kind, img: img, w: img.width, h: img.height,
       x: CW / 2 + ((n % 5) - 2) * 36, y: CW / 2 + ((n % 3) - 1) * 36, scale: (CW * 0.42) / Math.max(img.width, img.height),
-      rot: 0, opacity: 1, flip: false, visible: true, blend: 'source-over', paper: false };
+      rot: 0, opacity: 1, flip: false, visible: true, blend: 'source-over', edge: 'none' };
     if (place) Object.assign(o, place);
     state.objs.push(o);
     state.sel = o.id;
@@ -614,10 +671,14 @@
     $('sizeRange').value = size; $('sizeOut').textContent = size + '%';
     $('rotRange').value = deg; $('rotOut').textContent = deg + '°';
     $('blendSel').value = o.blend || 'source-over';
-    $('paperChk').checked = !!o.paper;
+    $('edgeSel').value = o.edge || 'none';
+    $('textCtl').hidden = o.kind !== 'text';
+    if (o.kind === 'text' && document.activeElement !== $('txtVal')) {
+      $('txtVal').value = o.text; $('txtFontI').value = o.font; $('txtColorI').value = o.color; $('txtLabelI').checked = !!o.label;
+    }
   }
   $('blendSel').addEventListener('change', function (e) { const v = e.target.value; edit(function (o) { o.blend = v; }); });
-  $('paperChk').addEventListener('change', function (e) { const v = e.target.checked; edit(function (o) { o.paper = v; }); });
+  $('edgeSel').addEventListener('change', function (e) { const v = e.target.value; edit(function (o) { o.edge = v; }); });
 
   function renderList() {
     const ul = $('objList');
@@ -716,7 +777,7 @@
     if (!prompt.trim()) { status.textContent = 'Describe it first.'; status.className = 'status bad'; return Promise.resolve(null); }
     const using = $('refUse').checked ? refs.map(function (r) { return r.src; }) : [];
     return callApi(MAKE_URL, { kind: kind, prompt: prompt, style: curStyle(), view: kind === 'object' ? curView() : '', refs: using }, btn, status,
-      'Making it in ' + styleLabel(curStyle()) + '. This usually takes 10 to 30 seconds, and you can keep arranging meanwhile.');
+      (kind === 'collage' ? 'Making the collage' : 'Making it in ' + styleLabel(curStyle())) + '. This usually takes 10 to 30 seconds, and you can keep arranging meanwhile.');
   }
   $('makeObjBtn').addEventListener('click', async function () {
     const prompt = $('objPrompt').value.trim();
@@ -794,6 +855,111 @@
     }
   });
 
+  $('makeCollageBtn').addEventListener('click', async function () {
+    const prompt = $('bgPrompt').value.trim();
+    const res = await make('collage', prompt, $('makeCollageBtn'), $('bgStatus'));
+    if (res) { const b = snap(); state.bg = { type: 'image', color: '#ffffff', img: res.img, label: prompt.slice(0, 60) }; commit(b); }
+  });
+
+  // ---------- paper shapes ----------
+  const PAPER_COLORS = ['#5fb3a5', '#e8625a', '#e5b13a', '#efe6d2', '#2b4a6f', '#e9b4b0', '#9bb28a', '#c9733a', '#1d1d1f', '#f7f3ea'];
+  let paperColor = PAPER_COLORS[0];
+  PAPER_COLORS.forEach(function (c, i) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sw' + (i === 0 ? ' on' : ''); b.style.background = c; b.title = c;
+    b.addEventListener('click', function () { paperColor = c; document.querySelectorAll('#paperSwatches .sw').forEach(function (x) { x.classList.toggle('on', x === b); }); });
+    $('paperSwatches').appendChild(b);
+  });
+  function shade(hex, k) {
+    const n = parseInt(hex.slice(1), 16), f = function (v) { return Math.max(0, Math.min(255, Math.round(v + (k > 0 ? (255 - v) * k : v * k)))); };
+    return 'rgb(' + f(n >> 16) + ',' + f(n >> 8 & 255) + ',' + f(n & 255) + ')';
+  }
+  function makePaper(shape, color) {
+    const dims = { circle: [700, 700], dots: [700, 700], half: [700, 350], arch: [560, 700], rect: [700, 520], strip: [900, 170], ring: [700, 700] }[shape];
+    const w = dims[0], h = dims[1], c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), rnd = prng(Date.now() & 0xffff);
+    g.fillStyle = shape === 'strip' ? color : color;
+    g.beginPath();
+    if (shape === 'circle' || shape === 'dots') g.arc(w / 2, h / 2, w / 2 - 2, 0, Math.PI * 2);
+    else if (shape === 'half') g.arc(w / 2, h, w / 2 - 2, Math.PI, 0);
+    else if (shape === 'arch') { g.moveTo(2, h); g.lineTo(2, w / 2); g.arc(w / 2, w / 2, w / 2 - 2, Math.PI, 0); g.lineTo(w - 2, h); }
+    else if (shape === 'ring') { g.arc(w / 2, h / 2, w / 2 - 2, 0, Math.PI * 2); g.moveTo(w / 2 + w * 0.22, h / 2); g.arc(w / 2, h / 2, w * 0.22, 0, Math.PI * 2, true); }
+    else g.rect(2, 2, w - 4, h - 4);
+    g.closePath();
+    if (shape === 'strip') g.globalAlpha = 0.88;
+    g.fill('evenodd');
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-atop';
+    if (shape === 'dots') {
+      g.fillStyle = shade(color, 0.55);
+      for (let y = 40; y < h; y += 84) for (let x = ((y / 84) % 2 ? 40 : 82); x < w; x += 84) { g.beginPath(); g.arc(x, y, 17, 0, Math.PI * 2); g.fill(); }
+    }
+    const grad = g.createLinearGradient(0, 0, w, h); grad.addColorStop(0, 'rgba(255,255,255,.16)'); grad.addColorStop(1, 'rgba(0,0,0,.14)');
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 3200; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.12)'; const s = 1 + rnd() * 2.4; g.fillRect(rnd() * w, rnd() * h, s, s); }
+    g.lineWidth = 1;
+    for (let i = 0; i < 60; i++) { g.strokeStyle = rnd() < 0.5 ? 'rgba(0,0,0,.06)' : 'rgba(255,255,255,.14)'; const x = rnd() * w, y = rnd() * h, a = rnd() * 6.28, l = 8 + rnd() * 22; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+    return c;
+  }
+  const PAPER_NAMES = { circle: 'Paper circle', dots: 'Polka-dot paper', half: 'Half circle', arch: 'Paper arch', rect: 'Paper scrap', strip: 'Tape strip', ring: 'Paper ring' };
+  $('paperBtn').addEventListener('click', function () {
+    const shape = (document.querySelector('input[name="pshape"]:checked') || {}).value || 'circle';
+    const cv = makePaper(shape, paperColor), big = Math.max(cv.width, cv.height);
+    addObject(cv, PAPER_NAMES[shape], 'paper', { scale: (CW * (shape === 'strip' ? 0.5 : 0.32)) / big, edge: shape === 'strip' ? 'none' : 'torn', rot: shape === 'strip' ? -0.18 : 0 });
+  });
+
+  // ---------- text layers ----------
+  const TXT_BASE = 150;
+  async function renderText(spec) {
+    const font = '400 ' + TXT_BASE + 'px "' + spec.font + '"';
+    try { await document.fonts.load(font, spec.text); } catch (e) {}
+    const lines = spec.text.split('\n'), m = document.createElement('canvas').getContext('2d');
+    m.font = font;
+    const lh = TXT_BASE * 1.12, padX = spec.label ? TXT_BASE * 0.4 : TXT_BASE * 0.08, padY = spec.label ? TXT_BASE * 0.3 : TXT_BASE * 0.14;
+    const tw = Math.max.apply(null, lines.map(function (l) { return m.measureText(l).width; }));
+    const c = document.createElement('canvas'); c.width = Math.ceil(tw + padX * 2); c.height = Math.ceil(lh * lines.length + padY * 2);
+    const g = c.getContext('2d');
+    if (spec.label) { g.fillStyle = '#f3ecdc'; g.fillRect(0, 0, c.width, c.height); }
+    g.font = font; g.fillStyle = spec.color; g.textBaseline = 'middle'; g.textAlign = 'center';
+    lines.forEach(function (l, i) { g.fillText(l, c.width / 2, padY + lh * (i + 0.5)); });
+    return c;
+  }
+  const textName = function (t) { return t.replace(/\s+/g, ' ').trim().slice(0, 28) || 'Text'; };
+  $('txtBtn').addEventListener('click', async function () {
+    const text = $('txtNew').value.replace(/\s+$/, '');
+    if (!text.trim()) { $('txtNew').focus(); return; }
+    const spec = { text: text, font: $('txtFont').value, color: $('txtColor').value, label: $('txtLabel').checked };
+    const cv = await renderText(spec);
+    addObject(cv, textName(text), 'text', Object.assign({ scale: Math.min(CW * 0.5, Math.max(CW * 0.2, cv.width * 0.5)) / cv.width, edge: spec.label ? 'rim' : 'none' }, spec));
+    $('txtNew').value = '';
+  });
+  let retextTimer = null, retextGen = 0;
+  function retext(patch) {
+    clearTimeout(retextTimer);
+    retextTimer = setTimeout(async function () {
+      const o = selObj(); if (!o || o.kind !== 'text') return;
+      const gen = ++retextGen, id = o.id;
+      const spec = Object.assign({ text: o.text, font: o.font, color: o.color, label: o.label }, patch);
+      if (!spec.text.trim()) return;
+      const cv = await renderText(spec);
+      const cur = selObj();
+      if (gen !== retextGen || !cur || cur.id !== id) return;
+      const before = snap();
+      cur.img = cv; cur.w = cv.width; cur.h = cv.height;
+      Object.assign(cur, spec); cur.name = textName(spec.text);
+      commit(before);
+    }, 350);
+  }
+  $('txtVal').addEventListener('input', function (e) { retext({ text: e.target.value }); });
+  $('txtFontI').addEventListener('change', function (e) { retext({ font: e.target.value }); });
+  $('txtColorI').addEventListener('input', function (e) { retext({ color: e.target.value }); });
+  $('txtLabelI').addEventListener('change', function (e) { retext({ label: e.target.checked }); });
+  const TXT_SW = $('txtSwatches');
+  SWATCHES.forEach(function (c) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sw'; b.style.background = c; b.title = c;
+    b.addEventListener('click', function () { $('txtColor').value = c; });
+    TXT_SW.appendChild(b);
+  });
+
   // ---------- background ----------
   function setBgColor(c) { const b = snap(); state.bg = { type: 'color', color: c, img: null, label: '' }; commit(b); $('bgColor').value = c; }
   BG_SWATCHES.forEach(function (c) {
@@ -807,14 +973,14 @@
   // ---------- unify the whole collage in one style ----------
   $('unifyBtn').addEventListener('click', async function () {
     if (!state.objs.length && state.bg.type === 'none') { $('unifyStatus').textContent = 'Add a layer first.'; $('unifyStatus').className = 'status bad'; return; }
-    render(false);
+    render(false, true);
     const arranged = stage.toDataURL('image/png');
     render();
     const style = curStyle();
     const res = await callApi(UNIFY_URL, { image: arranged, style: style }, $('unifyBtn'), $('unifyStatus'),
       'Redrawing the whole collage in ' + styleLabel(style) + '. This usually takes 10 to 30 seconds.');
     if (!res) return;
-    state.unified = { arranged: arranged, result: res.src, style: style };
+    state.unified = { arranged: arranged, result: res.src, style: style, el: res.img };
     $('unifyBefore').src = arranged;
     $('unifyAfter').src = res.src;
     $('unifyAfterCap').textContent = 'Unified in ' + styleLabel(style);
@@ -1013,7 +1179,11 @@
     const arranged = stage.toDataURL('image/png');
     render();
     if (state.unifiedUse && state.unified) {
-      $('collageData').value = state.unified.result;
+      const flat = document.createElement('canvas'); flat.width = flat.height = CW;
+      const fc = flat.getContext('2d');
+      fc.drawImage(state.unified.el, 0, 0, CW, CW);
+      state.objs.forEach(function (o) { if (o.visible && o.kind === 'text') drawObj(fc, o, 1); });
+      $('collageData').value = flat.toDataURL('image/png');
       $('originalData').value = state.unified.arranged;
       $('unifiedStyle').value = state.unified.style;
     } else {
@@ -1023,7 +1193,7 @@
     }
     const parts = [];
     if (state.bg.type === 'image') parts.push({ kind: 'scene', name: state.bg.label || 'Background scene' });
-    state.objs.forEach(function (o) { if (o.visible) parts.push({ kind: 'object', name: o.name }); });
+    state.objs.forEach(function (o) { if (o.visible) parts.push({ kind: o.kind === 'text' ? 'text' : 'object', name: o.name }); });
     $('collageParts').value = JSON.stringify(parts);
     state.dirty = false;
   });

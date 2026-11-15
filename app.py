@@ -192,10 +192,11 @@ ART_STYLES = {
     ),
     "collage": (
         "Surreal Collage",
-        "surreal cut-paper photo collage, vintage magazine and mid-century "
-        "photographic elements, halftone and paper grain, flat bold shapes of "
-        "sun, moon and desert colour, slightly offset cut edges, dreamlike "
-        "scale shifts, warm retro palette of orange, coral, ochre and deep blue",
+        "mixed-media paper collage, torn and hand-cut paper layers, vintage "
+        "magazine and botanical-print cut-outs, painted colour fields, "
+        "polka-dot paper circles, scraps of old printed ephemera, visible torn "
+        "edges and paper grain, dreamlike scale shifts, a harmonious retro "
+        "palette",
     ),
     "fractal": (
         "Fractal / Generative",
@@ -1117,6 +1118,34 @@ def cut_out_photo(photo: bytes) -> bytes:
     return _isolated(base, [photo], "a cut-out")
 
 
+def build_collage_prompt(user_prompt: str) -> str:
+    return (
+        f"A finished mixed-media paper collage of: {user_prompt}. Layers of torn and "
+        "hand-cut paper, vintage magazine and botanical-print cut-outs, painted colour "
+        "fields, polka-dot paper circles, scraps of old printed ephemera and "
+        "handwriting, visible torn edges and paper grain, soft shadows between the "
+        "layers, a rich composition filling the whole frame, a limited harmonious "
+        "palette. Original artwork; no recognizable real people."
+    )
+
+
+def generate_collage(user_prompt: str, refs=None) -> bytes:
+    """A whole finished collage in one image, optionally guided by inspiration pictures."""
+    prompt = build_collage_prompt(user_prompt)
+    if not refs:
+        return generate_image(user_prompt, "collage", prompt)
+    client = get_client()
+    failures = []
+    for model in SKETCH_MODELS:
+        try:
+            return _model_image(client, model, f"{REF_NOTE} {prompt}", refs)
+        except Exception as exc:  # noqa: BLE001
+            if _declined(str(exc)):
+                raise RuntimeError(DECLINED_MESSAGE) from exc
+            failures.append(f"{model}: {exc}")
+    raise RuntimeError("Could not make that collage. Details:\n" + "\n".join(failures))
+
+
 def generate_scene(user_prompt: str, style: str, refs=None) -> bytes:
     """A full-page background scene, optionally guided by inspiration pictures."""
     prompt = build_scene_prompt(user_prompt, style)
@@ -1147,7 +1176,7 @@ def layers_make():
     if kind == "cutout":
         if not refs:
             return jsonify(error="Add a photo first."), 400
-    elif kind not in ("object", "scene") or not prompt:
+    elif kind not in ("object", "scene", "collage") or not prompt:
         return jsonify(error="Describe what to make first."), 400
 
     try:
@@ -1163,7 +1192,7 @@ def layers_make():
         elif kind == "object":
             payload, mime = generate_object(prompt, style, view, refs), "image/png"
         else:
-            raw = generate_scene(prompt, style, refs)
+            raw = generate_collage(prompt, refs) if kind == "collage" else generate_scene(prompt, style, refs)
             scene = Image.open(io.BytesIO(raw)).convert("RGB")
             buf = io.BytesIO()
             scene.save(buf, format="JPEG", quality=90)
