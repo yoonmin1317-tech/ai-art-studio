@@ -681,7 +681,7 @@ ANTI_AI_LOOK = (
 
 def build_prompt(user_prompt: str, style: str) -> str:
     _, style_desc = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])
-    text = f"{user_prompt}. {style_desc}."
+    text = f"{user_prompt}. {style_desc}. Include only what the description names: do not add people, buildings or scenery it does not mention."
     # The anti-glossy-AI-look guidance only makes sense for photos of people;
     # it fights against what anime/pixel/cartoon/etc. styles are going for.
     if style == "realistic":
@@ -705,12 +705,16 @@ def build_scene_prompt(user_prompt: str, style: str) -> str:
     else:
         look = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[1]
     if _PEOPLE_WORDS.search(user_prompt):
-        return f"{user_prompt}. {look}. Show exactly what is described. No text or watermarks."
+        return (
+            f"{user_prompt}. {look}. Show exactly what is described and nothing extra: "
+            "no added buildings, scenery or characters beyond what the description names. "
+            "No text or watermarks."
+        )
     return (
-        f"An uninhabited, deserted place: {user_prompt}. {look}. "
-        "A wide environmental view of the location itself, with only its "
-        "architecture, objects, light and sky in the frame. Completely "
-        "unpopulated: no people, no faces, no figures, no animals. "
+        f"{user_prompt}. {look}. An unpopulated, minimal image of only this, filling the "
+        "whole frame. Nothing extra is added: no people, faces, animals, houses, buildings, "
+        "roads, trees, land or horizon unless the description names them. If the "
+        "description is just a sky or a single thing, the picture is that and only that. "
         "No text or watermarks."
     )
 
