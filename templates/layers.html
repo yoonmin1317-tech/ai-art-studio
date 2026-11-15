@@ -264,6 +264,24 @@
         <button type="button" class="btn line small" id="clearBgBtn">Plain white</button>
       </div>
       <p class="status" id="bgStatus" role="status"></p>
+      <label class="label">Or a textured paper backdrop</label>
+      <div class="shapes" id="backdrops">
+        <button type="button" class="tbtn" data-bd="newsprint">Newsprint</button>
+        <button type="button" class="tbtn" data-bd="kraft">Kraft paper</button>
+        <button type="button" class="tbtn" data-bd="crumple">Crumpled paper</button>
+        <button type="button" class="tbtn" data-bd="graph">Graph paper</button>
+        <button type="button" class="tbtn" data-bd="canvas">Canvas</button>
+        <button type="button" class="tbtn" data-bd="halftone">Halftone dots</button>
+      </div>
+      <label class="label" for="ovSel">Texture over the whole collage</label>
+      <div class="ctl" style="grid-template-columns: minmax(0,1fr) 120px 46px">
+        <select id="ovSel" aria-label="Texture over everything">
+          <option value="none">None</option><option value="grain">Paper grain</option><option value="film">Film grain</option><option value="crumple">Crumpled paper</option>
+          <option value="canvas">Canvas weave</option><option value="speckle">Ink speckle</option><option value="aged">Aged paper stains</option>
+          <option value="lines">Scan lines</option><option value="dots">Dot grid (halftone feel)</option>
+        </select>
+        <input type="range" id="ovRange" min="5" max="100" value="40" aria-label="Texture amount"><output id="ovOut">40%</output>
+      </div>
     </div>
 
     <div class="sec-head"><h3>Layers</h3><span class="eyebrow">Top of the stack first</span></div>
@@ -283,6 +301,14 @@
         <select id="edgeSel" aria-label="Edge of the cut-out">
           <option value="none">Clean</option><option value="shadow">Shadow only</option><option value="rim">Paper rim + shadow</option><option value="torn">Torn paper + shadow</option>
         </select></div>
+      <div class="ctl"><span class="k">Texture</span>
+        <select id="texSel" aria-label="Texture on this layer">
+          <option value="none">None</option><option value="halftone">Halftone dots (colour)</option><option value="newsprint">Newsprint (black halftone)</option>
+          <option value="grain">Paper grain</option><option value="crumple">Crumpled paper</option><option value="film">Film grain</option>
+          <option value="canvas">Canvas weave</option><option value="speckle">Ink speckle</option><option value="aged">Aged paper stains</option>
+          <option value="lines">Scan lines</option><option value="dots">Dot grid</option>
+        </select></div>
+      <div class="ctl" id="texAmtRow"><span class="k">Amount</span><input type="range" id="texRange" min="5" max="100" value="50"><output id="texOut">50%</output></div>
       <div id="textCtl" hidden>
         <div class="ctl"><span class="k">Words</span><textarea class="txt-in wide" id="txtVal" rows="2" maxlength="120"></textarea></div>
         <div class="ctl"><span class="k">Font</span><select id="txtFontI"><option value="Abril Fatface">Abril Fatface</option><option value="Playfair Display">Playfair Italic</option><option value="DM Serif Display">DM Serif</option><option value="Cormorant Garamond">Cormorant Italic</option><option value="Bebas Neue">Bebas Neue</option><option value="Anton">Anton</option><option value="Special Elite">Special Elite (typewriter)</option><option value="Courier Prime">Courier Prime</option><option value="Caveat">Caveat (handwriting)</option><option value="Permanent Marker">Permanent Marker</option></select></div>
@@ -428,7 +454,7 @@
 
   const stage = $('stage');
   const ctx = stage.getContext('2d');
-  const state = { bg: { type: 'none', color: '#ffffff', img: null, label: '' }, objs: [], sel: null, nextId: 1, undo: [], redo: [], dirty: false, solo: false, unified: null, unifiedUse: false };
+  const state = { overlay: { type: 'none', amt: 40 }, bg: { type: 'none', color: '#ffffff', img: null, label: '' }, objs: [], sel: null, nextId: 1, undo: [], redo: [], dirty: false, solo: false, unified: null, unifiedUse: false };
 
   const styleLabel = function (key) { return STYLE_LABELS[key] || key; };
   function curStyle() { const r = document.querySelector('input[name="cstyle"]:checked'); return r ? r.value : 'realistic'; }
@@ -437,9 +463,10 @@
   document.querySelectorAll('input[name="cstyle"]').forEach(function (r) { r.addEventListener('change', showBlurb); });
 
   // ---------- history ----------
-  function snap() { return { bg: Object.assign({}, state.bg), objs: state.objs.map(function (o) { return Object.assign({}, o); }), sel: state.sel }; }
+  function snap() { return { overlay: Object.assign({}, state.overlay), bg: Object.assign({}, state.bg), objs: state.objs.map(function (o) { return Object.assign({}, o); }), sel: state.sel }; }
   function restore(s) {
     state.bg = Object.assign({}, s.bg);
+    state.overlay = Object.assign({ type: 'none', amt: 40 }, s.overlay);
     state.objs = s.objs.map(function (o) { return Object.assign({}, o); });
     state.sel = state.objs.some(function (o) { return o.id === s.sel; }) ? s.sel : null;
   }
@@ -447,7 +474,7 @@
   // What the unified picture was made from: everything except text layers.
   function sigNoText(s) {
     return JSON.stringify([s.bg.type, s.bg.color, s.bg.label, s.objs.filter(function (o) { return o.kind !== 'text'; }).map(function (o) {
-      return [o.id, o.x, o.y, o.scale, o.rot, o.opacity, o.flip, o.visible, o.blend, o.edge];
+      return [o.id, o.x, o.y, o.scale, o.rot, o.opacity, o.flip, o.visible, o.blend, o.edge, o.tex, o.texAmt];
     })]);
   }
   function commit(before) {
@@ -475,6 +502,126 @@
     const s = Math.max(CW / img.width, CW / img.height);
     c.drawImage(img, (CW - img.width * s) / 2, (CW - img.height * s) / 2, img.width * s, img.height * s);
   }
+  // ---------- textures ----------
+  function newCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+  // A transparent canvas carrying light and dark marks of one texture kind.
+  function makeTex(kind, w, h) {
+    const c = newCanvas(w, h), g = c.getContext('2d'), rnd = prng(w * 7 + h * 3 + kind.length), base = Math.max(w, h);
+    const sz = Math.max(1, base / 700);
+    if (kind === 'grain') {
+      for (let i = 0, n = w * h / 55; i < n; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,.34)' : 'rgba(255,255,255,.4)'; g.fillRect(rnd() * w, rnd() * h, sz * (1 + rnd() * 1.6), sz * (1 + rnd() * 1.6)); }
+    } else if (kind === 'film') {
+      const im = g.createImageData(c.width, c.height), d = im.data;
+      for (let i = 0; i < d.length; i += 4) { const v = rnd() < 0.5 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = Math.floor(rnd() * 110); }
+      g.putImageData(im, 0, 0);
+    } else if (kind === 'crumple') {
+      for (let i = 0; i < 14; i++) {
+        const x = rnd() * w, y = rnd() * h, r = base * (0.12 + rnd() * 0.22), gr = g.createRadialGradient(x, y, 0, x, y, r);
+        const dark = rnd() < 0.5; gr.addColorStop(0, dark ? 'rgba(0,0,0,.2)' : 'rgba(255,255,255,.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      for (let i = 0; i < 46; i++) {
+        let x = rnd() * w, y = rnd() * h, a = rnd() * 6.28; const pts = [[x, y]];
+        for (let k = 0; k < 4 + rnd() * 5; k++) { a += (rnd() - 0.5) * 1.3; const l = base * (0.04 + rnd() * 0.08); x += Math.cos(a) * l; y += Math.sin(a) * l; pts.push([x, y]); }
+        [['rgba(0,0,0,.34)', 0], ['rgba(255,255,255,.6)', 1.6 * sz]].forEach(function (st) {
+          g.strokeStyle = st[0]; g.lineWidth = 1.4 * sz; g.beginPath(); pts.forEach(function (q, j) { j ? g.lineTo(q[0] + st[1], q[1] + st[1]) : g.moveTo(q[0] + st[1], q[1] + st[1]); }); g.stroke();
+        });
+      }
+    } else if (kind === 'canvas') {
+      const step = Math.max(2, Math.round(3 * sz));
+      g.lineWidth = 1;
+      for (let x = 0; x < w; x += step) { g.strokeStyle = rnd() < 0.5 ? 'rgba(0,0,0,.14)' : 'rgba(255,255,255,.2)'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+      for (let y = 0; y < h; y += step) { g.strokeStyle = rnd() < 0.5 ? 'rgba(0,0,0,.14)' : 'rgba(255,255,255,.2)'; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    } else if (kind === 'speckle') {
+      for (let i = 0, n = w * h / 2600; i < n; i++) { g.fillStyle = 'rgba(25,18,12,' + (0.4 + rnd() * 0.5) + ')'; g.beginPath(); g.arc(rnd() * w, rnd() * h, sz * (0.5 + rnd() * rnd() * 4), 0, 7); g.fill(); }
+    } else if (kind === 'aged') {
+      for (let i = 0; i < 26; i++) {
+        const x = rnd() * w, y = rnd() * h, r = base * (0.015 + rnd() * 0.05), gr = g.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, 'rgba(140,92,40,.32)'); gr.addColorStop(1, 'rgba(140,92,40,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      const v = g.createRadialGradient(w / 2, h / 2, base * 0.28, w / 2, h / 2, base * 0.75);
+      v.addColorStop(0, 'rgba(120,80,30,0)'); v.addColorStop(1, 'rgba(120,80,30,.42)'); g.fillStyle = v; g.fillRect(0, 0, w, h);
+    } else if (kind === 'lines') {
+      g.fillStyle = 'rgba(0,0,0,.2)'; const step = Math.max(3, Math.round(4 * sz));
+      for (let y = 0; y < h; y += step) g.fillRect(0, y, w, Math.max(1, step / 3));
+    } else if (kind === 'dots') {
+      const cell = Math.max(5, base / 70);
+      g.fillStyle = 'rgba(0,0,0,.4)';
+      for (let y = 0, row = 0; y < h + cell; y += cell * 0.87, row++) for (let x = (row % 2 ? cell / 2 : 0); x < w + cell; x += cell) { g.beginPath(); g.arc(x, y, cell * 0.22, 0, 7); g.fill(); }
+    }
+    return c;
+  }
+  // Halftone: re-draw the layer as a grid of dots sized by darkness.
+  function halftoneOf(img, w, h, amt, mono) {
+    const base = Math.max(w, h), cell = Math.max(5, base * (0.006 + amt * 0.00022));
+    const gw = Math.ceil(w / cell), gh = Math.ceil(h / (cell * 0.87));
+    const small = newCanvas(gw, gh); small.getContext('2d').drawImage(img, 0, 0, gw, gh);
+    const d = small.getContext('2d').getImageData(0, 0, gw, gh).data;
+    const out = newCanvas(w, h), g = out.getContext('2d');
+    if (mono) { g.drawImage(img, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#efe8d6'; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; }
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+      const k = (j * gw + i) * 4, a = d[k + 3] / 255;
+      if (a < 0.3) continue;
+      const lum = (0.3 * d[k] + 0.59 * d[k + 1] + 0.11 * d[k + 2]) / 255;
+      const x = (i + 0.5 + (j % 2 ? 0.5 : 0)) * cell, y = (j + 0.5) * cell * 0.87;
+      const r = mono ? cell * 0.62 * Math.sqrt(1 - lum) : cell * 0.5 * (0.38 + 0.62 * (1 - lum));
+      if (r < 0.4) continue;
+      g.fillStyle = mono ? '#17130f' : 'rgb(' + d[k] + ',' + d[k + 1] + ',' + d[k + 2] + ')';
+      g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    }
+    return out;
+  }
+  const texCache = new WeakMap();
+  function texturedOf(o) {
+    if (!o.tex || o.tex === 'none') return o.img;
+    const amt = Math.round(o.texAmt || 50), key = o.tex + ':' + amt;
+    let m = texCache.get(o.img); if (!m) { m = new Map(); texCache.set(o.img, m); }
+    if (m.has(key)) return m.get(key);
+    let out;
+    if (o.tex === 'halftone' || o.tex === 'newsprint') out = halftoneOf(o.img, o.w, o.h, amt, o.tex === 'newsprint');
+    else {
+      out = newCanvas(o.w, o.h); const g = out.getContext('2d'); g.drawImage(o.img, 0, 0);
+      g.globalCompositeOperation = 'source-atop'; g.globalAlpha = Math.min(1, amt / 60); g.drawImage(makeTex(o.tex, o.w, o.h), 0, 0);
+    }
+    if (m.size > 10) m.clear();
+    m.set(key, out);
+    return out;
+  }
+  const overlayCache = {};
+  function paintOverlay(c) {
+    const ov = state.overlay; if (!ov || ov.type === 'none') return;
+    if (!overlayCache[ov.type]) overlayCache[ov.type] = makeTex(ov.type, CW, CW);
+    c.save(); c.globalAlpha = Math.min(1, ov.amt / 60); c.drawImage(overlayCache[ov.type], 0, 0); c.restore();
+  }
+  // Paper backdrops, made on the spot.
+  function makeBackdrop(kind) {
+    const c = newCanvas(CW, CW), g = c.getContext('2d'), rnd = prng(kind.length * 99 + 5);
+    const fill = function (col) { g.fillStyle = col; g.fillRect(0, 0, CW, CW); };
+    const lay = function (k, a) { g.save(); g.globalAlpha = a; g.drawImage(makeTex(k, CW, CW), 0, 0); g.restore(); };
+    if (kind === 'newsprint') {
+      fill('#e6dfc9'); lay('aged', 0.6); lay('grain', 0.8);
+      g.fillStyle = 'rgba(40,34,28,.28)';
+      for (let col = 0; col < 3; col++) for (let y = 70; y < CW - 40; y += 15) { let x = 40 + col * 320; const end = x + 290; while (x < end) { const w = 8 + rnd() * 34; g.fillRect(x, y, Math.min(w, end - x), 5); x += w + 6; } }
+      g.fillStyle = 'rgba(40,34,28,.55)'; g.fillRect(40, 34, 560, 16);
+    } else if (kind === 'kraft') { fill('#b88c5c'); lay('grain', 1); lay('aged', 0.5); lay('crumple', 0.5); }
+    else if (kind === 'crumple') { fill('#f2efe8'); lay('crumple', 1); lay('grain', 0.4); }
+    else if (kind === 'graph') {
+      fill('#f6f4ec'); g.strokeStyle = 'rgba(70,120,170,.35)'; g.lineWidth = 1;
+      for (let x = 0; x <= CW; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, CW); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(CW, x); g.stroke(); }
+      g.strokeStyle = 'rgba(70,120,170,.6)'; for (let x = 0; x <= CW; x += 160) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, CW); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(CW, x); g.stroke(); }
+      lay('grain', 0.5);
+    } else if (kind === 'canvas') { fill('#e8e0cd'); lay('canvas', 1); lay('grain', 0.5); }
+    else if (kind === 'halftone') {
+      fill('#f3e9d2'); const cell = 26;
+      for (let y = 0, row = 0; y < CW + cell; y += cell * 0.87, row++) for (let x = (row % 2 ? cell / 2 : 0); x < CW + cell; x += cell) {
+        const t = (x / CW * 0.7 + y / CW * 0.3); g.fillStyle = '#cf3f1c'; g.beginPath(); g.arc(x, y, cell * 0.5 * Math.max(0.05, t), 0, 7); g.fill();
+      }
+      lay('grain', 0.5);
+    }
+    return c;
+  }
+  const BACKDROP_NAMES = { newsprint: 'Newsprint', kraft: 'Kraft paper', crumple: 'Crumpled paper', graph: 'Graph paper', canvas: 'Canvas', halftone: 'Halftone dots' };
+
   // A white paper rim (clean or torn) around the cut-out, built once per image.
   const edgeCache = new WeakMap();
   function prng(seed) { let t = seed >>> 0; return function () { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; }
@@ -499,6 +646,7 @@
     return pc;
   }
   function drawObj(c, o, fade) {
+    const src = texturedOf(o);
     c.save();
     c.globalAlpha = o.opacity * (fade || 1);
     c.globalCompositeOperation = o.blend || 'source-over';
@@ -507,13 +655,13 @@
     c.scale(o.flip ? -o.scale : o.scale, o.scale);
     if (o.edge === 'shadow') {
       c.shadowColor = 'rgba(0,0,0,.38)'; c.shadowBlur = 12; c.shadowOffsetX = 3; c.shadowOffsetY = 7;
-      c.drawImage(o.img, -o.w / 2, -o.h / 2);
+      c.drawImage(src, -o.w / 2, -o.h / 2);
     } else if (o.edge === 'rim' || o.edge === 'torn') {
-      const pc = edgeOf(o.img, o.w, o.h, o.edge);
+      const pc = edgeOf(src, o.w, o.h, o.edge);
       c.shadowColor = 'rgba(0,0,0,.38)'; c.shadowBlur = 12; c.shadowOffsetX = 3; c.shadowOffsetY = 7;
       c.drawImage(pc, -o.w / 2 - pc._pad, -o.h / 2 - pc._pad);
     } else {
-      c.drawImage(o.img, -o.w / 2, -o.h / 2);
+      c.drawImage(src, -o.w / 2, -o.h / 2);
     }
     c.restore();
   }
@@ -538,6 +686,7 @@
     const solo = state.solo && withHandles !== false && selObj();
     state.objs.forEach(function (o) { if (o.visible && !(skipText && o.kind === 'text')) drawObj(ctx, o, solo && o.id !== state.sel ? 0.13 : 1); });
     ctx.globalAlpha = 1;
+    if (!skipText) paintOverlay(ctx);
 
     const o = selObj();
     if (withHandles !== false && o && o.visible) {
@@ -645,7 +794,7 @@
     const n = state.objs.length;
     const o = { id: state.nextId++, name: name, kind: kind, img: img, w: img.width, h: img.height,
       x: CW / 2 + ((n % 5) - 2) * 36, y: CW / 2 + ((n % 3) - 1) * 36, scale: (CW * 0.42) / Math.max(img.width, img.height),
-      rot: 0, opacity: 1, flip: false, visible: true, blend: 'source-over', edge: 'none' };
+      rot: 0, opacity: 1, flip: false, visible: true, blend: 'source-over', edge: 'none', tex: 'none', texAmt: 50 };
     if (place) Object.assign(o, place);
     state.objs.push(o);
     state.sel = o.id;
@@ -701,6 +850,7 @@
     r.addEventListener('change', function () { if (pending) { commit(pending); pending = null; } });
   }
   bindRange('opRange', 'opOut', function (v) { return v + '%'; }, function (o, v) { o.opacity = v / 100; });
+  bindRange('texRange', 'texOut', function (v) { return v + '%'; }, function (o, v) { o.texAmt = v; });
   bindRange('sizeRange', 'sizeOut', function (v) { return v + '%'; }, function (o, v) { o.scale = (v / 100 * CW) / Math.max(o.w, o.h); });
   bindRange('rotRange', 'rotOut', function (v) { return v + '°'; }, function (o, v) { o.rot = v * Math.PI / 180; });
 
@@ -716,6 +866,7 @@
     $('rotRange').value = deg; $('rotOut').textContent = deg + '°';
     $('blendSel').value = o.blend || 'source-over';
     $('edgeSel').value = o.edge || 'none';
+    $('texSel').value = o.tex || 'none'; $('texRange').value = o.texAmt || 50; $('texOut').textContent = (o.texAmt || 50) + '%'; $('texAmtRow').hidden = !o.tex || o.tex === 'none';
     $('textCtl').hidden = o.kind !== 'text';
     $('imgTools').hidden = o.kind === 'text';
     $('rmAiBtn').hidden = o.kind === 'paper';
@@ -724,6 +875,7 @@
     }
   }
   $('blendSel').addEventListener('change', function (e) { const v = e.target.value; edit(function (o) { o.blend = v; }); });
+  $('texSel').addEventListener('change', function (e) { const v = e.target.value; edit(function (o) { o.tex = v; if (!o.texAmt) o.texAmt = 50; }); });
   $('edgeSel').addEventListener('change', function (e) { const v = e.target.value; edit(function (o) { o.edge = v; }); });
 
   function renderList() {
@@ -771,6 +923,7 @@
     if (!n) $('where').textContent = 'Add a layer to begin';
     else if (idx < 0) $('where').textContent = n + ' layer' + (n === 1 ? '' : 's') + '. Press Next to start flipping.';
     else { const b = document.createElement('b'); b.textContent = 'Layer ' + (idx + 1) + ' of ' + n; $('where').append(b, document.createTextNode(state.objs[idx].name)); }
+    $('ovSel').value = state.overlay.type; $('ovRange').value = state.overlay.amt; $('ovOut').textContent = state.overlay.amt + '%';
     const bg = state.bg;
     $('bgNow').textContent = bg.type === 'color' ? 'Background: a solid colour.' : bg.type === 'image' ? 'Background: ' + (bg.label || 'a scene') + '.' : 'Background: plain white.';
     $('unifyState').hidden = !state.unifiedUse;
@@ -1213,6 +1366,19 @@
     TXT_SW.appendChild(b);
   });
 
+  document.querySelectorAll('#backdrops [data-bd]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      const kind = b.dataset.bd, bef = snap();
+      state.bg = { type: 'image', color: '#ffffff', img: makeBackdrop(kind), label: BACKDROP_NAMES[kind] };
+      commit(bef);
+    });
+  });
+  let ovPending = null;
+  $('ovSel').addEventListener('change', function (e) { const b = snap(); state.overlay = { type: e.target.value, amt: +$('ovRange').value }; commit(b); });
+  $('ovRange').addEventListener('pointerdown', function () { ovPending = snap(); });
+  $('ovRange').addEventListener('input', function (e) { if (!ovPending) ovPending = snap(); state.overlay.amt = +e.target.value; $('ovOut').textContent = e.target.value + '%'; render(); });
+  $('ovRange').addEventListener('change', function () { if (ovPending) { commit(ovPending); ovPending = null; } });
+
   // ---------- background ----------
   function setBgColor(c) { const b = snap(); state.bg = { type: 'color', color: c, img: null, label: '' }; commit(b); $('bgColor').value = c; }
   BG_SWATCHES.forEach(function (c) {
@@ -1455,6 +1621,7 @@
       const fc = flat.getContext('2d');
       fc.drawImage(state.unified.el, 0, 0, CW, CW);
       state.objs.forEach(function (o) { if (o.visible && o.kind === 'text') drawObj(fc, o, 1); });
+      paintOverlay(fc);
       $('collageData').value = flat.toDataURL('image/png');
       $('originalData').value = state.unified.arranged;
       $('unifiedStyle').value = state.unified.style;
