@@ -711,10 +711,11 @@ def build_scene_prompt(user_prompt: str, style: str) -> str:
             "No text or watermarks."
         )
     return (
-        f"{user_prompt}. {look}. An unpopulated, minimal image of only this, filling the "
-        "whole frame. Nothing extra is added: no people, faces, animals, houses, buildings, "
-        "roads, trees, land or horizon unless the description names them. If the "
-        "description is just a sky or a single thing, the picture is that and only that. "
+        f"{user_prompt}. {look}. Paint exactly this scene, filling the whole frame, and "
+        "keep it unpopulated and uncluttered. Add nothing the description does not name or "
+        "clearly imply: no people, faces, animals or characters, and no extra buildings, "
+        "roads, objects, plants or landscape features. A simple description gives a simple "
+        "picture (a sky is only sky, an empty room is only the room). "
         "No text or watermarks."
     )
 
