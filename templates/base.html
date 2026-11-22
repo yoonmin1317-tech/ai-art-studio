@@ -89,6 +89,8 @@
   /* ---- the wall (shared by home + gallery): an even grid; only the frame colour varies ---- */
   .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 84px 52px; align-items: start; }
   .piece { margin: 0; min-width: 0; }
+  .frame { position: relative; }
+  .lay-badge { position: absolute; left: 7px; bottom: 7px; z-index: 2; padding: 4px 8px; font-size: 9.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; background: var(--ink); color: var(--paper); pointer-events: none; }
   .frame { cursor: zoom-in; transition: transform .35s ease; padding: 7px; box-shadow: 0 2px 3px rgba(0,0,0,.18), 0 22px 32px -12px rgba(0,0,0,.4); }
   .piece:hover .frame { transform: translateY(-5px); }
   .mat { background: #fffefb; padding: 9%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
