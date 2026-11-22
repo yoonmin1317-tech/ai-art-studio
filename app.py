@@ -206,12 +206,17 @@ ART_STYLES = {
         "surfaces, minimalist stylized digital sculpture look",
     ),
     "collage": (
-        "Surreal Collage",
-        "mixed-media paper collage, torn and hand-cut paper layers, vintage "
-        "magazine and botanical-print cut-outs, painted colour fields, "
-        "polka-dot paper circles, scraps of old printed ephemera, visible torn "
-        "edges and paper grain, dreamlike scale shifts, a harmonious retro "
-        "palette",
+        "Paper Collage",
+        "layered paper cut-out collage, torn and hand-cut paper shapes with "
+        "visible rough edges, halftone-dot textured shading and clouds, bold flat "
+        "colour blocks, a big flat sun or moon disc, swirling decorative shapes, "
+        "vintage magazine and printed-paper textures, visible paper grain and "
+        "soft shadows between layers, a warm retro palette of teal, coral pink, "
+        "mustard yellow, cream and deep blue",
+    ),
+    "auto": (
+        "Just my prompt",
+        "",
     ),
     "fractal": (
         "Fractal / Generative",
@@ -221,7 +226,7 @@ ART_STYLES = {
     ),
 }
 
-DEFAULT_STYLE = "realistic"
+DEFAULT_STYLE = "collage"
 
 # One line per style, shown to people. (ART_STYLES holds the long prompt text.)
 STYLE_BLURBS = {
@@ -242,7 +247,8 @@ STYLE_BLURBS = {
     "vaporwave": "Pastel neon, retro grids and nostalgic haze.",
     "low_poly": "Faceted polygons with flat, sculpted shading.",
     "fractal": "Endless self-similar patterns that glow.",
-    "collage": "Cut-paper elements in a retro, dreamlike palette.",
+    "collage": "Layered cut paper, halftone dots and a warm retro palette.",
+    "auto": "No style added. It follows your words exactly.",
 }
 
 # Optional viewpoint for generated objects.
@@ -255,11 +261,11 @@ OBJECT_VIEWS = {
 
 # Groups the style dropdown into sections: section label -> ordered style keys.
 STYLE_GROUPS = [
+    ("Quick start", ["collage", "auto"]),
     ("Classic & Painterly", ["realistic", "romanticism", "renaissance", "impressionism", "watercolor"]),
     ("Illustration", ["anime", "pixel", "cartoon"]),
     ("Abstract & Experimental", ["abstract_expressionism", "cubism", "surrealism", "geometric_abstraction", "psychedelic"]),
     ("Digital & Generative", ["glitch", "vaporwave", "low_poly", "fractal"]),
-    ("Mixed Media", ["collage"]),
 ]
 
 
@@ -718,6 +724,8 @@ ANTI_AI_LOOK = (
 
 def build_prompt(user_prompt: str, style: str) -> str:
     _, style_desc = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])
+    if not style_desc:  # "Just my prompt": exactly what was typed
+        return user_prompt
     text = f"{user_prompt}. {style_desc}. Include only what the description names: do not add people, buildings or scenery it does not mention."
     # The anti-glossy-AI-look guidance only makes sense for photos of people;
     # it fights against what anime/pixel/cartoon/etc. styles are going for.
@@ -741,14 +749,15 @@ def build_scene_prompt(user_prompt: str, style: str) -> str:
         look = "A realistic photograph with natural light and fine detail"
     else:
         look = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[1]
+    lk = f" {look}." if look else ""
     if _PEOPLE_WORDS.search(user_prompt):
         return (
-            f"{user_prompt}. {look}. Show exactly what is described and nothing extra: "
+            f"{user_prompt}.{lk} Show exactly what is described and nothing extra: "
             "no added buildings, scenery or characters beyond what the description names. "
             "No text or watermarks."
         )
     return (
-        f"{user_prompt}. {look}. Paint exactly this scene, filling the whole frame, and "
+        f"{user_prompt}.{lk} Paint exactly this scene, filling the whole frame, and "
         "keep it unpopulated and uncluttered. Add nothing the description does not name or "
         "clearly imply: no people, faces, animals or characters, and no extra buildings, "
         "roads, objects, plants or landscape features. A simple description gives a simple "
@@ -1049,7 +1058,7 @@ def generate_sketch():
     return redirect(url_for("index"))
 
 
-def cutout(png_bytes: bytes) -> bytes:
+def cutout(png_bytes: bytes, crop: bool = True) -> bytes:
     """Turn a generated image into a tidy cut-out: knock out a plain white
     backdrop if the model didn't give real transparency, then crop to the
     subject so objects can be placed and resized freely."""
@@ -1064,7 +1073,8 @@ def cutout(png_bytes: bytes) -> bytes:
         raise RuntimeError("The model returned an empty image. Try describing the object differently.")
     pad = 6
     box = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(img.width, bbox[2] + pad), min(img.height, bbox[3] + pad))
-    img = img.crop(box)
+    if crop:
+        img = img.crop(box)
     out = io.BytesIO()
     img.save(out, format="PNG", optimize=True)
     return out.getvalue()
@@ -1128,7 +1138,7 @@ DECLINED_MESSAGE = (
 )
 
 
-def _isolated(prompt_base: str, refs, what: str) -> bytes:
+def _isolated(prompt_base: str, refs, what: str, crop: bool = True) -> bytes:
     """Try transparent, then plain-white backdrop, on each capable model."""
     client = get_client()
     attempts = (
@@ -1140,7 +1150,7 @@ def _isolated(prompt_base: str, refs, what: str) -> bytes:
         for mode, prompt in attempts:
             try:
                 extra = {"background": "transparent", "output_format": "png"} if mode == "transparent" else {}
-                return cutout(_model_image(client, model, prompt, refs, **extra))
+                return cutout(_model_image(client, model, prompt, refs, **extra), crop)
             except Exception as exc:  # noqa: BLE001
                 text = str(exc)
                 if _declined(text):
@@ -1156,9 +1166,10 @@ def generate_object(user_prompt: str, style: str, view: str = "", refs=None) -> 
         look = "a realistic photograph with natural light and fine detail"
     else:
         look = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[1]
+    lk = f" {look}." if look else ""
     angle = f" {OBJECT_VIEWS[view].capitalize()}." if view in OBJECT_VIEWS else ""
     base = (
-        f"{user_prompt}. {look}.{angle} A single isolated subject, fully visible and centered with empty space "
+        f"{user_prompt}.{lk}{angle} A single isolated subject, fully visible and centered with empty space "
         "around it. No ground, no shadow, no scenery, no frame, no text."
     )
     if refs:
@@ -1173,9 +1184,10 @@ def generate_from_drawing(user_prompt: str, style: str, refs) -> bytes:
         look = "a realistic photograph with natural light and fine detail"
     else:
         look = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[1]
+    lk = f" {look}." if look else ""
     base = (
         "The first attached image is a rough hand drawing. Turn it into a finished "
-        f"{user_prompt}, keeping the drawing's shape, pose, proportions and layout. {look}. "
+        f"{user_prompt}, keeping the drawing's shape, pose, proportions and layout.{lk} "
         "A single isolated subject, fully visible and centered with empty space around it. "
         "No ground, no shadow, no scenery, no frame, no text."
     )
@@ -1197,12 +1209,10 @@ def cut_out_photo(photo: bytes) -> bytes:
 
 def build_collage_prompt(user_prompt: str) -> str:
     return (
-        f"A finished mixed-media paper collage of: {user_prompt}. Layers of torn and "
-        "hand-cut paper, vintage magazine and botanical-print cut-outs, painted colour "
-        "fields, polka-dot paper circles, scraps of old printed ephemera and "
-        "handwriting, visible torn edges and paper grain, soft shadows between the "
-        "layers, a rich composition filling the whole frame, a limited harmonious "
-        "palette. Original artwork; no recognizable real people."
+        f"A finished paper collage of: {user_prompt}. {ART_STYLES['collage'][1]}. "
+        "One cohesive, richly layered composition that fills the whole frame, with a clear "
+        "foreground, middle ground and sky or backdrop. Original artwork; no recognizable "
+        "real people. No text or watermarks."
     )
 
 
@@ -1240,6 +1250,143 @@ def generate_scene(user_prompt: str, style: str, refs=None) -> bytes:
     raise RuntimeError("Could not make that scene. Details:\n" + "\n".join(failures))
 
 
+PLANNER_MODELS = ["gpt-4.1-mini", "gpt-4o-mini", "gpt-4o"]
+MAX_ELEMENTS = 5
+
+
+def compose_prompt(user_prompt: str, style: str) -> str:
+    """One whole, cohesive picture to split into layers afterwards."""
+    if style == "collage":
+        return build_collage_prompt(user_prompt)
+    text = build_prompt(user_prompt, style)
+    if style == "auto":
+        return text
+    return f"{text} One cohesive composition that fills the whole frame."
+
+
+def plan_layers(image_bytes: bytes) -> list:
+    """Ask a vision model which separate things in the picture can be cut out and moved.
+    Returns up to MAX_ELEMENTS dicts: name, desc and a box (x, y, w, h as 0-1 fractions),
+    ordered furthest back to nearest front. Returns [] if it cannot tell."""
+    img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    img.thumbnail((768, 768))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=85)
+    data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    instruction = (
+        "You are splitting this artwork into layers so each part can be moved separately. "
+        f"List up to {MAX_ELEMENTS} distinct foreground elements that could be cut out on their own "
+        "(for example a building, a car, the sun, a cloud, a tree, a figure). Skip the plain "
+        "background, sky and ground. Order them from furthest back to nearest front. For each give: "
+        '"name" (2 to 4 words), "desc" (one sentence with shapes and colours, so it can be redrawn alone), '
+        'and a tight bounding box "x","y","w","h" as fractions 0 to 1 of the image width and height '
+        "(x, y is the top-left corner). Reply with JSON only: {\"elements\": [...]}."
+    )
+    client = get_client()
+    last = None
+    for model in PLANNER_MODELS:
+        try:
+            resp = client.chat.completions.create(
+                model=model, temperature=0.2, response_format={"type": "json_object"},
+                messages=[{"role": "user", "content": [
+                    {"type": "text", "text": instruction},
+                    {"type": "image_url", "image_url": {"url": data_url}},
+                ]}],
+            )
+            return _clean_plan(json.loads(resp.choices[0].message.content))
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+    app.logger.warning("Layer planner failed: %s", last)
+    return []
+
+
+def _clean_plan(raw) -> list:
+    items = raw.get("elements") if isinstance(raw, dict) else None
+    out, seen = [], set()
+    for e in (items if isinstance(items, list) else []):
+        try:
+            name = " ".join(str(e.get("name", "")).split())[:40]
+            desc = " ".join(str(e.get("desc", "")).split())[:240]
+            x, y, w, h = (float(e[k]) for k in ("x", "y", "w", "h"))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+        x, y = min(max(x, 0.0), 0.98), min(max(y, 0.0), 0.98)
+        w, h = min(max(w, 0.0), 1.0 - x), min(max(h, 0.0), 1.0 - y)
+        if not name or name.lower() in seen or w < 0.04 or h < 0.04:
+            continue
+        seen.add(name.lower())
+        out.append({"name": name, "desc": desc, "x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)})
+        if len(out) >= MAX_ELEMENTS:
+            break
+    return out
+
+
+def extract_element(name: str, desc: str, artwork: bytes) -> bytes:
+    """One element of a finished artwork, redrawn alone on a transparent background."""
+    what = f"{name} ({desc})" if desc else name
+    base = (
+        f"The attached image is a finished artwork. Extract only the {what} from it as one separate "
+        "cut-out. Redraw it complete, even where other things cover it, exactly as it looks in the "
+        "artwork: same shapes, colours, texture and style. Keep it exactly where it is in the "
+        "artwork: the same position, size and angle in the frame. Show nothing else, no ground, "
+        "no shadow, no text."
+    )
+    return _isolated(base, [artwork], f"the {name}", crop=False)
+
+
+def make_backdrop(names: list, artwork: bytes) -> bytes:
+    """The artwork with the listed elements removed and the scenery behind them filled in."""
+    client = get_client()
+    gone = "; ".join(names)
+    prompt = (
+        "The attached image is a finished artwork. Recreate it exactly, but remove these elements "
+        f"completely: {gone}. Fill in what would naturally be behind them so the scene is complete. "
+        "Keep everything else identical: same style, colours, texture and composition. Add nothing new. "
+        "No text or watermarks."
+    ) if names else "Recreate the attached image exactly, with the same style, colours, texture and composition."
+    failures = []
+    for model in SKETCH_MODELS:
+        try:
+            return _model_image(client, model, prompt, [artwork])
+        except Exception as exc:  # noqa: BLE001
+            if _declined(str(exc)):
+                raise RuntimeError(DECLINED_MESSAGE) from exc
+            failures.append(f"{model}: {exc}")
+    raise RuntimeError("Could not make the background. Details:\n" + "\n".join(failures))
+
+
+@app.route("/layers/compose", methods=["POST"])
+def layers_compose():
+    """Step one of a composed collage: the whole picture, plus a plan of the
+    separate elements in it (the editor then draws each element and the empty
+    background as layers). Returns JSON."""
+    data = request.get_json(silent=True) or {}
+    prompt = " ".join(str(data.get("prompt", "")).split())[:400]
+    style = data.get("style") if data.get("style") in ART_STYLES else DEFAULT_STYLE
+    split = bool(data.get("split", True))
+    if not prompt:
+        return jsonify(error="Describe what to make first."), 400
+    try:
+        message = daily_limit_message(current_uid())
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(error=f"Could not check the daily usage limit: {exc}"), 503
+    if message:
+        return jsonify(error=message), 429
+    try:
+        raw = generate_image(prompt, style, compose_prompt(prompt, style))
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(error=str(exc)), 502
+    try:
+        record_generation(current_uid())
+    except Exception:  # noqa: BLE001
+        pass
+    elements = plan_layers(raw) if split else []
+    pic = Image.open(io.BytesIO(raw)).convert("RGB")
+    buf = io.BytesIO()
+    pic.save(buf, format="JPEG", quality=90)
+    return jsonify(image="data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii"), elements=elements)
+
+
 @app.route("/layers/make", methods=["POST"])
 def layers_make():
     """Make an object (transparent cut-out) or a full-page background scene
@@ -1256,6 +1403,11 @@ def layers_make():
     elif kind == "drawing":
         if not refs or not prompt:
             return jsonify(error="Draw something and describe it first."), 400
+    elif kind in ("extract", "backdrop"):
+        if not refs:
+            return jsonify(error="The artwork to split is missing."), 400
+        if kind == "extract" and not prompt:
+            return jsonify(error="Name the element to extract."), 400
     elif kind not in ("object", "scene", "collage") or not prompt:
         return jsonify(error="Describe what to make first."), 400
 
@@ -1269,6 +1421,12 @@ def layers_make():
     try:
         if kind == "cutout":
             payload, mime = cut_out_photo(refs[0]), "image/png"
+        elif kind == "extract":
+            name, _, desc = prompt.partition("|")
+            payload, mime = extract_element(name.strip(), desc.strip(), refs[0]), "image/png"
+        elif kind == "backdrop":
+            raw = make_backdrop([n.strip() for n in prompt.split("|") if n.strip()], refs[0])
+            payload, mime = _jpeg(raw), "image/jpeg"
         elif kind == "drawing":
             payload, mime = generate_from_drawing(prompt, style, refs), "image/png"
         elif kind == "object":
@@ -1287,6 +1445,12 @@ def layers_make():
     except Exception:  # noqa: BLE001
         pass  # the image was made; don't lose it over a counter hiccup
     return jsonify(image=f"data:{mime};base64," + base64.b64encode(payload).decode("ascii"))
+
+
+def _jpeg(raw: bytes) -> bytes:
+    buf = io.BytesIO()
+    Image.open(io.BytesIO(raw)).convert("RGB").save(buf, format="JPEG", quality=90)
+    return buf.getvalue()
 
 
 def _data_url_bytes(data_url: str, limit: int = 15_000_000) -> bytes:

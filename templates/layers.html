@@ -186,7 +186,8 @@
     </div>
 
     <div class="tabs" role="tablist">
-      <button type="button" class="tab on" data-pane="describe">Describe</button>
+      <button type="button" class="tab on" data-pane="compose">Compose</button>
+      <button type="button" class="tab" data-pane="describe">Object</button>
       <button type="button" class="tab" data-pane="draw">Draw</button>
       <button type="button" class="tab" data-pane="photo">Photo</button>
       <button type="button" class="tab" data-pane="paper">Paper</button>
@@ -194,7 +195,16 @@
       <button type="button" class="tab" data-pane="bg">Background</button>
     </div>
 
-    <div class="pane" data-pane="describe">
+    <div class="pane" data-pane="compose">
+      <label class="label" for="compPrompt">What do you want to see?</label>
+      <textarea class="textarea" id="compPrompt" rows="2" placeholder="city" maxlength="400"></textarea>
+      <label class="check"><input type="checkbox" id="compSplit" checked> Split into layers</label>
+      <p class="note" style="margin:-6px 0 14px">Paints the whole picture in the style above, then redraws the background and each element on its own layer so you can move, resize and edit them. It takes about a minute and uses one generation for the picture plus one for each layer.</p>
+      <button type="button" class="btn accent block" id="compBtn">Generate →</button>
+      <p class="status" id="compStatus" role="status"></p>
+    </div>
+
+    <div class="pane" data-pane="describe" hidden>
       <label class="label" for="objPrompt">What object?</label>
       <textarea class="textarea" id="objPrompt" rows="2" placeholder="A weathered red bicycle" maxlength="400"></textarea>
       <label class="label">View</label>
@@ -255,11 +265,10 @@
       <p class="hint" id="bgNow">Background: plain white.</p>
       <label class="label">A colour</label>
       <div class="row"><input type="color" id="bgColor" value="#ece7dc"><div class="swatches" id="bgSwatches"></div></div>
-      <label class="label" for="bgPrompt">Or make a scene or a whole collage</label>
-      <textarea class="textarea" id="bgPrompt" rows="2" placeholder="An empty street at dusk, or: a woman among flowers, teal paper dots" maxlength="400"></textarea>
+      <label class="label" for="bgPrompt">Or make a scene</label>
+      <textarea class="textarea" id="bgPrompt" rows="2" placeholder="An empty street at dusk" maxlength="400"></textarea>
       <div class="row">
         <button type="button" class="btn" id="makeBgBtn">Make the scene</button>
-        <button type="button" class="btn accent" id="makeCollageBtn" title="A whole mixed-media collage in one go, with faces, flowers, paper and ephemera">Make a full collage</button>
         <button type="button" class="btn line" id="drawBgBtn">Draw a background</button>
         <button type="button" class="btn line small" id="clearBgBtn">Plain white</button>
       </div>
@@ -445,6 +454,7 @@
 (function () {
   const CW = 1024, PAD = 768, F = CW / PAD;
   const MAKE_URL = "{{ url_for('layers_make') }}";
+  const COMPOSE_URL = "{{ url_for('layers_compose') }}";
   const UNIFY_URL = "{{ url_for('layers_unify') }}";
   const STYLE_BLURBS = {{ style_descriptions|tojson }};
   const STYLE_LABELS = {{ style_labels|tojson }};
@@ -458,7 +468,7 @@
   const state = { overlay: { type: 'none', amt: 40 }, bg: { type: 'none', color: '#ffffff', img: null, label: '' }, objs: [], sel: null, nextId: 1, undo: [], redo: [], dirty: false, solo: false, unified: null, unifiedUse: false };
 
   const styleLabel = function (key) { return STYLE_LABELS[key] || key; };
-  function curStyle() { const r = document.querySelector('input[name="cstyle"]:checked'); return r ? r.value : 'realistic'; }
+  function curStyle() { const r = document.querySelector('input[name="cstyle"]:checked'); return r ? r.value : 'collage'; }
   function curView() { const r = document.querySelector('input[name="oview"]:checked'); return r ? r.value : ''; }
   function showBlurb() { $('styleBlurb').textContent = STYLE_BLURBS[curStyle()] || ''; }
   document.querySelectorAll('input[name="cstyle"]').forEach(function (r) { r.addEventListener('change', showBlurb); });
@@ -1063,10 +1073,76 @@
     }
   });
 
-  $('makeCollageBtn').addEventListener('click', async function () {
-    const prompt = $('bgPrompt').value.trim();
-    const res = await make('collage', prompt, $('makeCollageBtn'), $('bgStatus'));
-    if (res) { const b = snap(); state.bg = { type: 'image', color: '#ffffff', img: res.img, label: prompt.slice(0, 60) }; commit(b); }
+  // ---------- compose: one prompt, a whole picture, split into layers ----------
+  async function postJson(url, body) {
+    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (!r.ok || !j) throw new Error((j && j.error) || (!j ? 'Your session may have expired. Please sign in again.' : 'Something went wrong (' + r.status + ').'));
+    return j;
+  }
+  async function runPool(items, limit, fn) {
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async function () {
+      while (next < items.length) { const i = next++; await fn(items[i], i); }
+    }));
+  }
+  // The model usually keeps an extracted element where it was in the picture (the sheet is the
+  // full 1024 frame), so trust that; if it recentred the element, fall back to the planned box.
+  function placeExtracted(e, im) {
+    const full = newCanvas(im.width, im.height); full.getContext('2d').drawImage(im, 0, 0);
+    const t = trim(full), px = (e.x + e.w / 2) * CW, py = (e.y + e.h / 2) * CW;
+    let img = im, x = px, y = py, scale = 1;
+    if (t) {
+      img = t.canvas;
+      const k = CW / im.width, tx = (t.x0 + t.canvas.width / 2) * k, ty = (t.y0 + t.canvas.height / 2) * k;
+      if (Math.hypot(tx - px, ty - py) < 0.18 * CW) { x = tx; y = ty; scale = k; }
+      else { scale = Math.sqrt((e.w * CW / t.canvas.width) * (e.h * CW / t.canvas.height)); }
+    }
+    return { id: state.nextId++, name: e.name, kind: 'object', img: img, w: img.width, h: img.height, x: x, y: y, scale: scale,
+      rot: 0, opacity: 1, flip: false, visible: true, blend: 'source-over', edge: 'none', tex: 'none', texAmt: 50 };
+  }
+  $('compBtn').addEventListener('click', async function () {
+    const btn = $('compBtn'), st = $('compStatus'), prompt = $('compPrompt').value.trim(), style = curStyle(), split = $('compSplit').checked;
+    const say = function (t, bad) { st.className = 'status' + (bad ? ' bad' : ''); st.textContent = t; };
+    if (!prompt) { say('Describe it first.', true); return; }
+    if ((state.objs.length || state.bg.type !== 'none') && !confirm('This replaces your current collage. Continue? (Undo brings it back.)')) return;
+    const before = snap(), label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Working…';
+    try {
+      say('Painting the whole picture in ' + styleLabel(style) + '. This usually takes 10 to 40 seconds.');
+      const j = await postJson(COMPOSE_URL, { prompt: prompt, style: style, split: split });
+      const whole = await loadImage(j.image);
+      state.bg = { type: 'image', color: '#ffffff', img: whole, label: prompt.slice(0, 60) };
+      state.objs = []; state.sel = null;
+      refresh();
+      const plan = j.elements || [];
+      if (!split) { commit(before); say('Done.'); return; }
+      if (!plan.length) { commit(before); say('Done, but it could not be split into layers, so it is one picture. Try again for a layered version.'); return; }
+
+      const made = [], failed = []; let done = 0, stop = '';
+      await runPool(plan, 3, async function (e, i) {
+        if (stop) return;
+        try {
+          const res = await postJson(MAKE_URL, { kind: 'extract', prompt: e.name + '|' + e.desc, style: style, refs: [j.image] });
+          made[i] = { e: e, img: await loadImage(res.image) };
+        } catch (err) { failed.push(e.name); if (/limit/i.test(err.message)) stop = err.message; }
+        done++; say('Drawing the layers: ' + done + ' of ' + plan.length + '. This takes a minute or so.');
+      });
+      const ok = made.filter(Boolean);
+      if (!ok.length) { commit(before); say(stop || 'Could not draw the layers, so it stays one picture.', !!stop); return; }
+      say('Painting the empty background behind them.');
+      let back = null;
+      try { back = await loadImage((await postJson(MAKE_URL, { kind: 'backdrop', prompt: ok.map(function (r) { return r.e.name; }).join('|'), style: style, refs: [j.image] })).image); }
+      catch (err) { commit(before); say('Could not draw the background (' + err.message + '), so it stays one picture.', true); return; }
+
+      state.bg = { type: 'image', color: '#ffffff', img: back, label: prompt.slice(0, 50) + ' (background)' };
+      state.objs = ok.map(function (r) { return placeExtracted(r.e, r.img); });
+      state.sel = null;
+      commit(before);
+      say('Done: a background and ' + ok.length + ' layer' + (ok.length === 1 ? '' : 's') + (failed.length ? ' (could not draw: ' + failed.join(', ') + ')' : '') + '. Click any layer to move it.');
+    } catch (err) {
+      say(err.message, true);
+    } finally { btn.disabled = false; btn.textContent = label; }
   });
 
   // ---------- paper shapes ----------
