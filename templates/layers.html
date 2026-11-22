@@ -51,6 +51,12 @@
   #cutWrap { width: min(100%, 720px); margin: 0 auto; border: 1px solid var(--ink); background: repeating-conic-gradient(#fff 0 25%, #eee 0 50%) 0 0 / 18px 18px; }
   #cutCanvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
   #imgStatus { margin: 2px 0 8px; }
+  .stylebox > summary { display: flex; align-items: baseline; gap: 12px; cursor: pointer; list-style: none; padding: 2px 0 6px; }
+  .stylebox > summary::-webkit-details-marker { display: none; }
+  .stylebox > summary b { font-weight: 500; font-size: 15px; }
+  .stylebox > summary .chg { margin-left: auto; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
+  .stylebox[open] > summary .chg { visibility: hidden; }
+  .stylebox .note { margin-top: 8px; }
   .inspo .refs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
   .inspo .ref { position: relative; width: 64px; height: 64px; border: 1px solid var(--ink); background: var(--white) center / cover no-repeat; }
   .inspo .ref button { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--ink); background: var(--white); font-size: 11px; line-height: 1; cursor: pointer; padding: 0; }
@@ -171,9 +177,11 @@
     {% include "_flashes.html" %}
 
     <div class="block">
-      <p class="eyebrow">One style for every layer</p>
-      <p class="note">Everything you generate here (objects and scenes) uses this style, so the collage stays consistent.</p>
-      {% with chip_name='cstyle' %}{% include "_style_chips.html" %}{% endwith %}
+      <details class="stylebox" id="styleBox">
+        <summary><span class="eyebrow" style="color:var(--ink)">Style</span> <b id="styleName"></b> <span class="chg">Change</span></summary>
+        <p class="note">Everything you generate here (objects and scenes) uses this style, so the collage stays consistent.</p>
+        {% with chip_name='cstyle' %}{% include "_style_chips.html" %}{% endwith %}
+      </details>
       <p class="blurb" id="styleBlurb"></p>
     </div>
 
@@ -471,8 +479,8 @@
   const styleLabel = function (key) { return STYLE_LABELS[key] || key; };
   function curStyle() { const r = document.querySelector('input[name="cstyle"]:checked'); return r ? r.value : 'collage'; }
   function curView() { const r = document.querySelector('input[name="oview"]:checked'); return r ? r.value : ''; }
-  function showBlurb() { $('styleBlurb').textContent = STYLE_BLURBS[curStyle()] || ''; }
-  document.querySelectorAll('input[name="cstyle"]').forEach(function (r) { r.addEventListener('change', showBlurb); });
+  function showBlurb() { $('styleBlurb').textContent = STYLE_BLURBS[curStyle()] || ''; $('styleName').textContent = styleLabel(curStyle()); }
+  document.querySelectorAll('input[name="cstyle"]').forEach(function (r) { r.addEventListener('change', function () { showBlurb(); const b = $('styleBox'); if (b) b.open = false; }); });
 
   // ---------- history ----------
   function snap() { return { overlay: Object.assign({}, state.overlay), bg: Object.assign({}, state.bg), objs: state.objs.map(function (o) { return Object.assign({}, o); }), sel: state.sel }; }
@@ -740,7 +748,7 @@
     }
     if (!drag) {
       let found = null;
-      for (let i = state.objs.length - 1; i >= 0; i--) { if (state.objs[i].visible && hit(state.objs[i], p)) { found = state.objs[i]; break; } }
+      for (let i = state.objs.length - 1; i >= 0; i--) { const c = state.objs[i]; if (c.kind === 'background' && c.id !== state.sel) continue; if (c.visible && hit(c, p)) { found = c; break; } }
       state.sel = found ? found.id : null;
       o = found;
       if (found && e.altKey) {
@@ -812,6 +820,15 @@
     state.sel = o.id;
     commit(before);
   }
+  // The backdrop is a real layer at the bottom, so it can be selected, textured and faded like the rest.
+  function setBackgroundImage(img, label) {
+    state.objs = state.objs.filter(function (o) { return o.kind !== 'background'; });
+    state.bg = { type: 'none', color: '#ffffff', img: null, label: '' };
+    state.objs.unshift({ id: state.nextId++, name: label || 'Background', kind: 'background', img: img, w: img.width, h: img.height,
+      x: CW / 2, y: CW / 2, scale: Math.max(CW / img.width, CW / img.height), rot: 0, opacity: 1, flip: false, visible: true,
+      blend: 'source-over', edge: 'none', tex: 'none', texAmt: 50 });
+  }
+  function clearBackgroundImage() { state.objs = state.objs.filter(function (o) { return o.kind !== 'background'; }); }
   function edit(fn) { const o = selObj(); if (!o) return; const before = snap(); fn(o); commit(before); }
 
   $('flipBtn').addEventListener('click', function () { edit(function (o) { o.flip = !o.flip; }); });
@@ -938,7 +955,8 @@
     $('ovSel').value = state.overlay.type; $('ovRange').value = state.overlay.amt; $('ovOut').textContent = state.overlay.amt + '%';
     if (state.busy) $('where').textContent = state.busy;
     const bg = state.bg;
-    $('bgNow').textContent = bg.type === 'color' ? 'Background: a solid colour.' : bg.type === 'image' ? 'Background: ' + (bg.label || 'a scene') + '.' : 'Background: plain white.';
+    const bgLayer = state.objs.find(function (o) { return o.kind === 'background'; });
+    $('bgNow').textContent = bgLayer ? 'Background: ' + bgLayer.name + ' (select it in the Layers list to fade or texture it).' : bg.type === 'color' ? 'Background: a solid colour.' : 'Background: plain white.';
     $('unifyState').hidden = !state.unifiedUse;
     if (state.unifiedUse) $('unifyState').textContent = 'The unified version (' + styleLabel(state.unified.style) + ') will be saved, with your arrangement kept for comparison.';
   }
@@ -999,7 +1017,7 @@
   $('makeBgBtn').addEventListener('click', async function () {
     const prompt = $('bgPrompt').value.trim();
     const res = await make('scene', prompt, $('makeBgBtn'), $('bgStatus'));
-    if (res) { const b = snap(); state.bg = { type: 'image', color: '#ffffff', img: res.img, label: prompt.slice(0, 60) }; commit(b); }
+    if (res) { const b = snap(); setBackgroundImage(res.img, prompt.slice(0, 60)); state.sel = state.objs[0].id; commit(b); }
   });
 
   // ---------- inspiration pictures + your own photos ----------
@@ -1118,8 +1136,7 @@
       busy('Painting the whole picture…');
       const j = await postJson(COMPOSE_URL, { prompt: prompt, style: style, split: split });
       const whole = await loadImage(j.image);
-      state.bg = { type: 'image', color: '#ffffff', img: whole, label: prompt.slice(0, 60) };
-      state.objs = []; state.sel = null;
+      state.objs = []; setBackgroundImage(whole, prompt.slice(0, 60)); state.sel = null;
       refresh();
       const plan = j.elements || [];
       if (split && plan.length) busy('Preview ready. Splitting it into layers…');
@@ -1160,8 +1177,8 @@
         return;
       }
 
-      state.bg = { type: 'image', color: '#ffffff', img: back, label: prompt.slice(0, 50) + ' (background)' };
-      state.objs = ok.map(function (r) { return placeExtracted(r.e, r.img); });
+      state.objs = []; setBackgroundImage(back, 'Background');
+      ok.forEach(function (r) { state.objs.push(placeExtracted(r.e, r.img)); });
       state.sel = state.objs[state.objs.length - 1].id;
       commit(before);
       try { $('objList').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
@@ -1472,7 +1489,7 @@
   document.querySelectorAll('#backdrops [data-bd]').forEach(function (b) {
     b.addEventListener('click', function () {
       const kind = b.dataset.bd, bef = snap();
-      state.bg = { type: 'image', color: '#ffffff', img: makeBackdrop(kind), label: BACKDROP_NAMES[kind] };
+      setBackgroundImage(makeBackdrop(kind), BACKDROP_NAMES[kind]); state.sel = state.objs[0].id;
       commit(bef);
     });
   });
@@ -1483,14 +1500,14 @@
   $('ovRange').addEventListener('change', function () { if (ovPending) { commit(ovPending); ovPending = null; } });
 
   // ---------- background ----------
-  function setBgColor(c) { const b = snap(); state.bg = { type: 'color', color: c, img: null, label: '' }; commit(b); $('bgColor').value = c; }
+  function setBgColor(c) { const b = snap(); clearBackgroundImage(); state.bg = { type: 'color', color: c, img: null, label: '' }; commit(b); $('bgColor').value = c; }
   BG_SWATCHES.forEach(function (c) {
     const s = document.createElement('button'); s.type = 'button'; s.className = 'sw'; s.style.background = c; s.title = c;
     s.addEventListener('click', function () { setBgColor(c); });
     $('bgSwatches').appendChild(s);
   });
   $('bgColor').addEventListener('change', function (e) { setBgColor(e.target.value); });
-  $('clearBgBtn').addEventListener('click', function () { const b = snap(); state.bg = { type: 'none', color: '#ffffff', img: null, label: '' }; commit(b); });
+  $('clearBgBtn').addEventListener('click', function () { const b = snap(); clearBackgroundImage(); state.bg = { type: 'none', color: '#ffffff', img: null, label: '' }; commit(b); });
 
   // ---------- unify the whole collage in one style ----------
   $('unifyBtn').addEventListener('click', async function () {
@@ -1680,7 +1697,7 @@
       const flat = document.createElement('canvas'); flat.width = flat.height = PAD;
       const f = flat.getContext('2d'); f.fillStyle = '#fff'; f.fillRect(0, 0, PAD, PAD); f.drawImage(pad, 0, 0);
       const img = await loadImage(flat.toDataURL('image/png'));
-      const b = snap(); state.bg = { type: 'image', color: '#ffffff', img: img, label: 'a drawing' }; commit(b);
+      const b = snap(); setBackgroundImage(img, 'Drawn background'); state.sel = state.objs[0].id; commit(b);
     } else {
       const cut = trim(pad);
       if (!cut) { alert('There is nothing drawn on the pad yet.'); return; }
@@ -1760,7 +1777,7 @@
     }
     const parts = [];
     if (state.bg.type === 'image') parts.push({ kind: 'scene', name: state.bg.label || 'Background scene' });
-    state.objs.forEach(function (o) { if (o.visible) parts.push({ kind: o.kind === 'text' ? 'text' : 'object', name: o.name }); });
+    state.objs.forEach(function (o) { if (o.visible) parts.push({ kind: o.kind === 'text' ? 'text' : o.kind === 'background' ? 'scene' : 'object', name: o.name }); });
     $('collageParts').value = JSON.stringify(parts);
     $('layersData').value = JSON.stringify(layerRenders());
     state.dirty = false;
