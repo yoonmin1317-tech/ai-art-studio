@@ -52,6 +52,10 @@ If you made pieces before images moved into Firestore, run this once. It's safe 
 python migrate_local_gallery_to_firebase.py
 ```
 
+## Which AI models it uses
+
+Images: `gpt-image-2.6-sunburst` first, then `gpt-image-2.6-flare`, the 2.5 models, `gpt-image-2`, `gpt-image-1.5`, and the older ones (`MODELS` in `app.py`). A model your OpenAI account doesn't have simply fails over to the next. Splitting a collage into layers uses `gpt-5.5` to look at the picture and mark where each element is (`PLANNER_MODELS`), falling back to smaller models. Put `gpt-image-2.6-flare` first in `MODELS` if you want faster, cheaper generations.
+
 ## How the gallery is stored
 
 - Each piece's **metadata** (title, prompt, style, date) is a document in the Firestore `gallery` collection.

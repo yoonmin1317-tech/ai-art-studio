@@ -106,7 +106,13 @@ GALLERY_DIR = os.path.join(app.root_path, "static", "gallery")
 os.makedirs(GALLERY_DIR, exist_ok=True)
 
 # Tried in order; the first one your account supports wins.
-MODELS = ["gpt-image-2", "gpt-image-1.5", "gpt-image-1", "gpt-image-1-mini", "dall-e-3", "dall-e-2"]
+# Newest first; a model this account lacks just fails over to the next one.
+MODELS = [
+    "gpt-image-2.6-sunburst", "gpt-image-2.6-flare",
+    "gpt-image-2.5-sunburst", "gpt-image-2.5-flare",
+    "gpt-image-2", "gpt-image-1.5", "gpt-image-1", "gpt-image-1-mini",
+    "dall-e-3", "dall-e-2",
+]
 
 # Sketch-to-art uses the image edit endpoint, which only the gpt-image
 # models support (dall-e-3 has no edit endpoint at all).
@@ -1318,7 +1324,7 @@ def generate_scene(user_prompt: str, style: str, refs=None) -> bytes:
     raise RuntimeError("Could not make that scene. Details:\n" + "\n".join(failures))
 
 
-PLANNER_MODELS = ["gpt-4.1-mini", "gpt-4o-mini", "gpt-4o"]
+PLANNER_MODELS = ["gpt-5.5", "gpt-4.1", "gpt-4.1-mini", "gpt-4o"]  # strongest first; it must locate things precisely
 MAX_ELEMENTS = 5
 
 
@@ -1338,11 +1344,21 @@ def plan_layers(image_bytes: bytes) -> list:
     ordered furthest back to nearest front. Returns [] if it cannot tell."""
     img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     img.thumbnail((768, 768))
+    # A labelled grid (every 10%) makes the model's positions much more exact.
+    grid = ImageDraw.Draw(img, "RGBA")
+    for pct in range(10, 100, 10):
+        pos = round(pct / 100 * img.width)
+        grid.line([(pos, 0), (pos, img.height)], fill=(255, 255, 255, 150), width=1)
+        grid.line([(0, pos), (img.width, pos)], fill=(255, 255, 255, 150), width=1)
+        for xy in ((pos + 2, 2), (2, pos + 2), (pos + 2, img.height - 14), (img.width - 22, pos + 2)):
+            grid.text(xy, str(pct), fill=(255, 255, 0, 255))
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=85)
     data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
     instruction = (
         "You are splitting this artwork into layers so each part can be moved separately. "
+        "The image has a yellow-labelled grid with a line every 10% (10 to 90) along both axes; read positions "
+        "off the grid. "
         f"List up to {MAX_ELEMENTS} distinct foreground elements that could be cut out on their own "
         "(for example a building, a car, the sun, a cloud, a tree, a figure). Skip the plain "
         "background, sky and ground. Order them from furthest back to nearest front. For each give: "
@@ -1355,7 +1371,7 @@ def plan_layers(image_bytes: bytes) -> list:
     for model in PLANNER_MODELS:
         try:
             resp = client.chat.completions.create(
-                model=model, temperature=0.2, response_format={"type": "json_object"},
+                model=model, response_format={"type": "json_object"},
                 messages=[{"role": "user", "content": [
                     {"type": "text", "text": instruction},
                     {"type": "image_url", "image_url": {"url": data_url}},
