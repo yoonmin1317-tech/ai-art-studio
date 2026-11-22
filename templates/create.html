@@ -51,6 +51,7 @@
       <div>
         <label class="label" for="description">A note for the wall label <small>(optional)</small></label>
         <textarea class="textarea" id="description" name="description" rows="2" maxlength="600" placeholder="A few words about the piece"></textarea>
+        <label class="check" style="display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;cursor:pointer"><input type="checkbox" id="layeredChk" style="accent-color:var(--ink);margin:0"> Open it in the layer editor, so I can adjust each layer (about two minutes, then you hang it yourself)</label>
         <button type="submit" class="btn accent go" id="genBtn">Make the work →</button>
       </div>
     </div>
@@ -68,6 +69,24 @@
   }
   document.querySelectorAll('input[name="style"]').forEach(function (r) { r.addEventListener('change', updateStylePreview); });
   updateStylePreview();
+  // Collage styles open in the layer editor by default, where every layer can be adjusted.
+  const layeredChk = document.getElementById('layeredChk');
+  let layeredTouched = false;
+  layeredChk.addEventListener('change', function () { layeredTouched = true; });
+  function syncLayered() {
+    const c = document.querySelector('input[name="style"]:checked');
+    if (!layeredTouched) layeredChk.checked = !!c && c.value.indexOf('collage') === 0;
+  }
+  document.querySelectorAll('input[name="style"]').forEach(function (r) { r.addEventListener('change', syncLayered); });
+  syncLayered();
+  document.getElementById('genForm').addEventListener('submit', function (e) {
+    if (!layeredChk.checked) return;
+    const text = document.getElementById('prompt').value.trim();
+    if (!text) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const c = document.querySelector('input[name="style"]:checked');
+    location.href = "{{ url_for('layers_page') }}?compose=" + encodeURIComponent(text) + '&style=' + encodeURIComponent(c ? c.value : 'collage');
+  }, true);
   armLoadingOverlay('genForm', 'genBtn', 'Making…');
 </script>
 {% endblock %}

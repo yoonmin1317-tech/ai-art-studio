@@ -215,6 +215,62 @@ ART_STYLES = {
         "grain, creases and soft shadows between the layers; a warm retro palette "
         "of teal, coral pink, mustard yellow, cream and deep blue",
     ),
+    "collage_flat": (
+        "Flat Cut-Paper",
+        "flat cut-paper collage in the spirit of Matisse cut-outs: bold simple "
+        "hand-cut shapes of solid colour paper, organic and geometric forms layered "
+        "with crisp edges, subtle paper fibre texture and soft drop shadows, no "
+        "photographic elements, a joyful palette of teal, coral, mustard, cream and navy",
+    ),
+    "collage_botanical": (
+        "Botanical Collage",
+        "botanical mixed-media collage: vintage engraved plants and cut-out flower "
+        "blooms in red and pink, pressed leaves, hand-painted teal and sage paper, "
+        "polka-dot paper circles, torn scraps of old ledger and book pages, one "
+        "vintage cut-out focal subject, soft shadows between layers, a palette of "
+        "teal, red, mustard, blush and cream",
+    ),
+    "collage_newsprint": (
+        "Newsprint & Cut Letters",
+        "black-and-white newspaper collage: torn newsprint with tiny columns of "
+        "text, coarse halftone photographs, ransom-note style cut-out lettering "
+        "shapes, a few bold red or yellow accent shapes, photocopier grain, hard "
+        "shadows and high contrast",
+    ),
+    "collage_surreal": (
+        "Surreal Dreamscape",
+        "surreal photo collage in the spirit of Dada and Max Ernst: impossible "
+        "shifts of scale, vintage engravings and photographs cut out and combined, "
+        "floating architecture, giant moons and eyes, doors opening onto skies, "
+        "grainy soft light, a muted palette of sepia, teal and rust with sharp cut edges",
+    ),
+    "collage_pop": (
+        "Pop Magazine",
+        "pop-art magazine collage: glossy cut-out photographs with thick white "
+        "borders, bold neon pink, electric blue and lemon yellow paper shapes, "
+        "halftone Ben-Day dots, starbursts and lightning shapes, bright flat "
+        "backgrounds, playful and loud",
+    ),
+    "collage_space": (
+        "Retro Space Age",
+        "retro space-age paper collage: cut-out vintage rocket, planet and "
+        "astronaut photographs on star-speckled midnight blue paper, halftone "
+        "nebulae, orange and cream rings and orbit lines, grainy 1960s print "
+        "texture and torn edges",
+    ),
+    "collage_zine": (
+        "Punk Zine",
+        "punk photocopied zine collage: high-contrast xerox photographs, torn "
+        "strips of tape, marker scribbles, rough cut-out shapes, black and white "
+        "with one fluorescent accent colour, crumpled paper and photocopier grain",
+    ),
+    "collage_scrapbook": (
+        "Pastel Scrapbook",
+        "soft pastel scrapbook collage: cut-out photographs with scalloped edges, "
+        "washi tape strips, stickers, pressed flowers, doily and lace paper in "
+        "pastel pink, lavender, mint and butter yellow, handwritten-style notes, "
+        "gentle shadows, dreamy and nostalgic",
+    ),
     "auto": (
         "Just my prompt",
         "",
@@ -249,6 +305,14 @@ STYLE_BLURBS = {
     "low_poly": "Faceted polygons with flat, sculpted shading.",
     "fractal": "Endless self-similar patterns that glow.",
     "collage": "Layered cut paper, halftone dots and a warm retro palette.",
+    "collage_flat": "Bold hand-cut colour shapes, like Matisse cut-outs.",
+    "collage_botanical": "Pressed flowers, old book pages and polka-dot paper.",
+    "collage_newsprint": "Torn newsprint, halftone photos and cut-out letters.",
+    "collage_surreal": "Dreamlike scale shifts, in the spirit of Dada.",
+    "collage_pop": "Glossy cut-outs, neon paper and Ben-Day dots.",
+    "collage_space": "Rockets, planets and halftone nebulae on midnight blue.",
+    "collage_zine": "Photocopied, taped and scribbled, in black and one neon.",
+    "collage_scrapbook": "Pastel paper, washi tape, stickers and pressed flowers.",
     "auto": "No style added. It follows your words exactly.",
 }
 
@@ -262,7 +326,8 @@ OBJECT_VIEWS = {
 
 # Groups the style dropdown into sections: section label -> ordered style keys.
 STYLE_GROUPS = [
-    ("Quick start", ["collage", "auto"]),
+    ("Collage", ["collage", "collage_flat", "collage_botanical", "collage_newsprint", "collage_surreal", "collage_pop", "collage_space", "collage_zine", "collage_scrapbook"]),
+    ("No style", ["auto"]),
     ("Classic & Painterly", ["realistic", "romanticism", "renaissance", "impressionism", "watercolor"]),
     ("Illustration", ["anime", "pixel", "cartoon"]),
     ("Abstract & Experimental", ["abstract_expressionism", "cubism", "surrealism", "geometric_abstraction", "psychedelic"]),
@@ -1208,9 +1273,10 @@ def cut_out_photo(photo: bytes) -> bytes:
     return _isolated(base, [photo], "a cut-out")
 
 
-def build_collage_prompt(user_prompt: str) -> str:
+def build_collage_prompt(user_prompt: str, style: str = "collage") -> str:
+    look = ART_STYLES.get(style, ART_STYLES["collage"])[1] or ART_STYLES["collage"][1]
     return (
-        f"A finished paper collage of: {user_prompt}. {ART_STYLES['collage'][1]}. "
+        f"A finished collage of: {user_prompt}. {look}. "
         "One cohesive, dense, richly layered composition that fills the whole frame, with many "
         "varied elements (at least five distinct objects) at different scales, and a clear "
         "foreground, middle ground and sky or backdrop. Original artwork; no recognizable "
@@ -1258,8 +1324,8 @@ MAX_ELEMENTS = 5
 
 def compose_prompt(user_prompt: str, style: str) -> str:
     """One whole, cohesive picture to split into layers afterwards."""
-    if style == "collage":
-        return build_collage_prompt(user_prompt)
+    if style.startswith("collage"):
+        return build_collage_prompt(user_prompt, style)
     text = build_prompt(user_prompt, style)
     if style == "auto":
         return text

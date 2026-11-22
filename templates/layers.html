@@ -29,7 +29,8 @@
   .pager label.solo input { accent-color: var(--ink); margin: 0; }
 
   .desk { background-color: var(--paper-2); background-image: linear-gradient(rgba(17,17,17,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(17,17,17,.05) 1px, transparent 1px); background-size: 26px 26px; padding: clamp(14px, 3vw, 34px); }
-  #stage { display: block; width: 100%; max-width: 720px; margin: 0 auto; aspect-ratio: 1 / 1; background: #fff; box-shadow: 0 0 0 1px var(--ink), 10px 12px 0 rgba(17,17,17,.9); touch-action: none; cursor: default; }
+  @media (min-width: 961px) { .collage > div:first-child { position: sticky; top: 14px; } }
+  #stage { display: block; width: 100%; max-width: max(260px, min(720px, calc(100vh - 270px))); margin: 0 auto; aspect-ratio: 1 / 1; background: #fff; box-shadow: 0 0 0 1px var(--ink), 10px 12px 0 rgba(17,17,17,.9); touch-action: none; cursor: default; }
   .stage-hint { margin: 14px 0 0; font-size: 12px; color: var(--mute); }
 
   .block { padding: 0 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--hair); }
@@ -1157,9 +1158,10 @@
 
       state.bg = { type: 'image', color: '#ffffff', img: back, label: prompt.slice(0, 50) + ' (background)' };
       state.objs = ok.map(function (r) { return placeExtracted(r.e, r.img); });
-      state.sel = null;
+      state.sel = state.objs[state.objs.length - 1].id;
       commit(before);
-      say('Done: a background and ' + ok.length + ' layer' + (ok.length === 1 ? '' : 's') + (failed.length ? ' (could not draw: ' + failed.join(', ') + ')' : '') + '. Click any layer to move it.');
+      try { $('objList').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      say('Done: a background and ' + ok.length + ' layer' + (ok.length === 1 ? '' : 's') + (failed.length ? ' (could not draw: ' + failed.join(', ') + ')' : '') + '. Pick a layer in the list below to change its opacity, texture, blend and edge, or drag it on the canvas.');
     } catch (err) {
       say(err.message, true);
     } finally { btn.disabled = false; btn.textContent = label; }
@@ -1764,6 +1766,19 @@
 
   showBlurb();
   refresh();
+
+  // Arriving from the Create page: start composing the idea straight away.
+  (function () {
+    try {
+      const q = new URLSearchParams(location.search), idea = q.get('compose');
+      if (!idea) return;
+      const st = q.get('style'), radio = st && document.querySelector('input[name="cstyle"][value="' + st + '"]');
+      if (radio) { radio.checked = true; showBlurb(); }
+      $('compPrompt').value = idea.slice(0, 400);
+      history.replaceState(null, '', location.pathname);
+      setTimeout(function () { $('compBtn').click(); }, 300);
+    } catch (e) {}
+  })();
 })();
 </script>
 {% endblock %}
