@@ -466,7 +466,7 @@
 
   const stage = $('stage');
   const ctx = stage.getContext('2d');
-  const state = { overlay: { type: 'none', amt: 40 }, bg: { type: 'none', color: '#ffffff', img: null, label: '' }, objs: [], sel: null, nextId: 1, undo: [], redo: [], dirty: false, solo: false, unified: null, unifiedUse: false };
+  const state = { busy: '', overlay: { type: 'none', amt: 40 }, bg: { type: 'none', color: '#ffffff', img: null, label: '' }, objs: [], sel: null, nextId: 1, undo: [], redo: [], dirty: false, solo: false, unified: null, unifiedUse: false };
 
   const styleLabel = function (key) { return STYLE_LABELS[key] || key; };
   function curStyle() { const r = document.querySelector('input[name="cstyle"]:checked'); return r ? r.value : 'collage'; }
@@ -895,7 +895,7 @@
     ul.innerHTML = '';
     if (!state.objs.length) {
       const li = document.createElement('li'); li.style.cursor = 'default'; li.style.display = 'block'; li.style.fontSize = '13px'; li.style.color = 'var(--mute)';
-      li.textContent = 'Nothing here yet. Describe or draw a layer to begin.'; ul.appendChild(li); return;
+      li.textContent = state.busy ? 'Layers are being drawn. The picture on the canvas is a preview of the result.' : 'Nothing here yet. Describe or draw a layer to begin.'; ul.appendChild(li); return;
     }
     for (let i = state.objs.length - 1; i >= 0; i--) {
       (function (o, idx) {
@@ -936,6 +936,7 @@
     else if (idx < 0) $('where').textContent = n + ' layer' + (n === 1 ? '' : 's') + '. Press Next to start flipping.';
     else { const b = document.createElement('b'); b.textContent = 'Layer ' + (idx + 1) + ' of ' + n; $('where').append(b, document.createTextNode(state.objs[idx].name)); }
     $('ovSel').value = state.overlay.type; $('ovRange').value = state.overlay.amt; $('ovOut').textContent = state.overlay.amt + '%';
+    if (state.busy) $('where').textContent = state.busy;
     const bg = state.bg;
     $('bgNow').textContent = bg.type === 'color' ? 'Background: a solid colour.' : bg.type === 'image' ? 'Background: ' + (bg.label || 'a scene') + '.' : 'Background: plain white.';
     $('unifyState').hidden = !state.unifiedUse;
@@ -1107,18 +1108,21 @@
   $('compBtn').addEventListener('click', async function () {
     const btn = $('compBtn'), st = $('compStatus'), prompt = $('compPrompt').value.trim(), style = curStyle(), split = $('compSplit').checked;
     const say = function (t, bad) { st.className = 'status' + (bad ? ' bad' : ''); st.textContent = t; };
+    const busy = function (t) { state.busy = t; $('where').textContent = t; renderList(); };
     if (!prompt) { say('Describe it first.', true); return; }
     if ((state.objs.length || state.bg.type !== 'none') && !confirm('This replaces your current collage. Continue? (Undo brings it back.)')) return;
     const before = snap(), label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Working…';
     try {
       say('Painting the whole picture in ' + styleLabel(style) + '. This usually takes 10 to 40 seconds.');
+      busy('Painting the whole picture…');
       const j = await postJson(COMPOSE_URL, { prompt: prompt, style: style, split: split });
       const whole = await loadImage(j.image);
       state.bg = { type: 'image', color: '#ffffff', img: whole, label: prompt.slice(0, 60) };
       state.objs = []; state.sel = null;
       refresh();
       const plan = j.elements || [];
+      if (split && plan.length) busy('Preview ready. Splitting it into layers…');
       if (!split) { commit(before); say('Done.'); return; }
       if (!plan.length) { commit(before); say('Done, but it could not be split into layers, so it is one picture. Try again for a layered version.'); return; }
 
@@ -1147,7 +1151,7 @@
           if (t.kind === 'extract') failed.push(t.e.name); else backErr = err.message;
           if (/limit/i.test(err.message)) stop = err.message;
         }
-        done++; say('Drawing the layers: ' + done + ' of ' + total + '. This takes a minute or two.');
+        done++; say('Drawing the layers: ' + done + ' of ' + total + '. This takes a minute or two.'); busy('Drawing the layers: ' + done + ' of ' + total + '…');
       });
       const ok = made.filter(Boolean);
       if (!ok.length || !back) {
@@ -1164,7 +1168,7 @@
       say('Done: a background and ' + ok.length + ' layer' + (ok.length === 1 ? '' : 's') + (failed.length ? ' (could not draw: ' + failed.join(', ') + ')' : '') + '. Pick a layer in the list below to change its opacity, texture, blend and edge, or drag it on the canvas.');
     } catch (err) {
       say(err.message, true);
-    } finally { btn.disabled = false; btn.textContent = label; }
+    } finally { state.busy = ''; refresh(); btn.disabled = false; btn.textContent = label; }
   });
 
   // ---------- paper shapes ----------
