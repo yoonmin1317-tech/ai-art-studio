@@ -199,7 +199,7 @@
       <label class="label" for="compPrompt">What do you want to see?</label>
       <textarea class="textarea" id="compPrompt" rows="2" placeholder="city" maxlength="400"></textarea>
       <label class="check"><input type="checkbox" id="compSplit" checked> Split into layers</label>
-      <p class="note" style="margin:-6px 0 14px">Paints the whole picture in the style above, then redraws the background and each element on its own layer so you can move, resize and edit them. It takes about a minute and uses one generation for the picture plus one for each layer.</p>
+      <p class="note" style="margin:-6px 0 14px">Paints the whole picture in the style above, then redraws the background and each element on its own layer so you can move, resize and edit them. It takes a couple of minutes and uses one generation for the picture plus one for each layer.</p>
       <button type="button" class="btn accent block" id="compBtn">Generate →</button>
       <p class="status" id="compStatus" role="status"></p>
     </div>
@@ -1095,7 +1095,9 @@
     if (t) {
       img = t.canvas;
       const k = CW / im.width, tx = (t.x0 + t.canvas.width / 2) * k, ty = (t.y0 + t.canvas.height / 2) * k;
-      if (Math.hypot(tx - px, ty - py) < 0.18 * CW) { x = tx; y = ty; scale = k; }
+      const sameSpot = Math.hypot(tx - px, ty - py) < 0.12 * CW;
+      const sameSize = Math.abs(t.canvas.width * k - e.w * CW) < 0.3 * e.w * CW && Math.abs(t.canvas.height * k - e.h * CW) < 0.3 * e.h * CW;
+      if (sameSpot && sameSize) { x = tx; y = ty; scale = k; }
       else { scale = Math.sqrt((e.w * CW / t.canvas.width) * (e.h * CW / t.canvas.height)); }
     }
     return { id: state.nextId++, name: e.name, kind: 'object', img: img, w: img.width, h: img.height, x: x, y: y, scale: scale,
@@ -1119,21 +1121,39 @@
       if (!split) { commit(before); say('Done.'); return; }
       if (!plan.length) { commit(before); say('Done, but it could not be split into layers, so it is one picture. Try again for a layered version.'); return; }
 
-      const made = [], failed = []; let done = 0, stop = '';
-      await runPool(plan, 3, async function (e, i) {
+      // Each element and the empty background are separate requests; run a few at once.
+      const made = [], failed = []; let done = 0, stop = '', back = null, backErr = '';
+      const total = plan.length + 1;
+      const tasks = plan.map(function (e, i) { return { kind: 'extract', e: e, i: i }; }).concat([{ kind: 'backdrop' }]);
+      const names = plan.map(function (e) { return e.name; }).join('|');
+      const attempt = async function (body) {
+        for (let n = 0; n < 2; n++) {                       // one retry for a hiccup
+          try { return await postJson(MAKE_URL, body); }
+          catch (err) { if (n || /limit|declined|session/i.test(err.message)) throw err; }
+        }
+      };
+      await runPool(tasks, 4, async function (t) {
         if (stop) return;
         try {
-          const res = await postJson(MAKE_URL, { kind: 'extract', prompt: e.name + '|' + e.desc, style: style, refs: [j.image] });
-          made[i] = { e: e, img: await loadImage(res.image) };
-        } catch (err) { failed.push(e.name); if (/limit/i.test(err.message)) stop = err.message; }
-        done++; say('Drawing the layers: ' + done + ' of ' + plan.length + '. This takes a minute or so.');
+          if (t.kind === 'extract') {
+            const res = await attempt({ kind: 'extract', prompt: t.e.name + '|' + t.e.desc, style: style, refs: [j.image] });
+            made[t.i] = { e: t.e, img: await loadImage(res.image) };
+          } else {
+            const res = await attempt({ kind: 'backdrop', prompt: names, style: style, refs: [j.image] });
+            back = await loadImage(res.image);
+          }
+        } catch (err) {
+          if (t.kind === 'extract') failed.push(t.e.name); else backErr = err.message;
+          if (/limit/i.test(err.message)) stop = err.message;
+        }
+        done++; say('Drawing the layers: ' + done + ' of ' + total + '. This takes a minute or two.');
       });
       const ok = made.filter(Boolean);
-      if (!ok.length) { commit(before); say(stop || 'Could not draw the layers, so it stays one picture.', !!stop); return; }
-      say('Painting the empty background behind them.');
-      let back = null;
-      try { back = await loadImage((await postJson(MAKE_URL, { kind: 'backdrop', prompt: ok.map(function (r) { return r.e.name; }).join('|'), style: style, refs: [j.image] })).image); }
-      catch (err) { commit(before); say('Could not draw the background (' + err.message + '), so it stays one picture.', true); return; }
+      if (!ok.length || !back) {
+        commit(before);
+        say(stop || (!back ? 'Could not draw the background (' + backErr + '), so it stays one picture.' : 'Could not draw the layers, so it stays one picture.'), true);
+        return;
+      }
 
       state.bg = { type: 'image', color: '#ffffff', img: back, label: prompt.slice(0, 50) + ' (background)' };
       state.objs = ok.map(function (r) { return placeExtracted(r.e, r.img); });

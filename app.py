@@ -106,7 +106,7 @@ GALLERY_DIR = os.path.join(app.root_path, "static", "gallery")
 os.makedirs(GALLERY_DIR, exist_ok=True)
 
 # Tried in order; the first one your account supports wins.
-MODELS = ["gpt-image-1", "gpt-image-1-mini", "dall-e-3", "dall-e-2"]
+MODELS = ["gpt-image-2", "gpt-image-1.5", "gpt-image-1", "gpt-image-1-mini", "dall-e-3", "dall-e-2"]
 
 # Sketch-to-art uses the image edit endpoint, which only the gpt-image
 # models support (dall-e-3 has no edit endpoint at all).
@@ -207,12 +207,13 @@ ART_STYLES = {
     ),
     "collage": (
         "Paper Collage",
-        "layered paper cut-out collage, torn and hand-cut paper shapes with "
-        "visible rough edges, halftone-dot textured shading and clouds, bold flat "
-        "colour blocks, a big flat sun or moon disc, swirling decorative shapes, "
-        "vintage magazine and printed-paper textures, visible paper grain and "
-        "soft shadows between layers, a warm retro palette of teal, coral pink, "
-        "mustard yellow, cream and deep blue",
+        "surreal mixed-media paper collage built from cut-out vintage photographs "
+        "and printed magazine paper, layered over painted paper strips; real "
+        "photographic texture on buildings and objects with torn and hand-cut "
+        "edges; clouds and shading made of halftone dot patterns; a big flat sun "
+        "or moon disc; swirling pink and orange decorative shapes; visible paper "
+        "grain, creases and soft shadows between the layers; a warm retro palette "
+        "of teal, coral pink, mustard yellow, cream and deep blue",
     ),
     "auto": (
         "Just my prompt",
@@ -1210,7 +1211,8 @@ def cut_out_photo(photo: bytes) -> bytes:
 def build_collage_prompt(user_prompt: str) -> str:
     return (
         f"A finished paper collage of: {user_prompt}. {ART_STYLES['collage'][1]}. "
-        "One cohesive, richly layered composition that fills the whole frame, with a clear "
+        "One cohesive, dense, richly layered composition that fills the whole frame, with many "
+        "varied elements (at least five distinct objects) at different scales, and a clear "
         "foreground, middle ground and sky or backdrop. Original artwork; no recognizable "
         "real people. No text or watermarks."
     )
