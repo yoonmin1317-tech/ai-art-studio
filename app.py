@@ -35,7 +35,20 @@ app.secret_key = os.environ.get("SECRET_KEY", os.urandom(24))
 if os.environ.get("RENDER"):
     # Render terminates https at its proxy; trust its forwarded headers.
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+# Collages and sketches are posted as image data URLs in form fields, which are
+# well over Werkzeug's 500 KB default for a form field.
+from flask import Request as _FlaskRequest  # noqa: E402
+
+
+class _BigFormRequest(_FlaskRequest):
+    max_form_memory_size = 48 * 1024 * 1024
+    max_form_parts = 2000
+
+
+app.request_class = _BigFormRequest
 app.config.update(
+    MAX_CONTENT_LENGTH=64 * 1024 * 1024,
+    MAX_FORM_MEMORY_SIZE=48 * 1024 * 1024,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     # Render sets RENDER=true and serves over https; locally we use plain http.
@@ -79,6 +92,8 @@ _exhibition_cache = {"at": 0.0, "value": None}
 GALLERY_COLLECTION = "gallery"
 IMAGES_COLLECTION = "gallery_images"  # compressed image bytes, one doc per piece
 SKETCHES_COLLECTION = "gallery_sketches"  # the drawing a piece was made from
+LAYERS_COLLECTION = "gallery_layers"  # one doc per layer of a collage: "<piece id>_<n>"
+MAX_LAYERS = 14
 USAGE_COLLECTION = "usage"  # one doc per day with a generation counter
 
 # Firestore documents are capped at 1 MiB, so images are stored as WebP and
@@ -299,6 +314,24 @@ def compress_image(png_bytes: bytes) -> bytes:
     raise RuntimeError("Could not compress the image small enough to store.")
 
 
+def compress_layer(png_bytes: bytes) -> bytes:
+    """A collage layer as a small WebP that keeps transparency."""
+    img = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
+    img.thumbnail((512, 512), Image.LANCZOS)
+    for quality in (82, 70, 55):
+        buf = io.BytesIO()
+        img.save(buf, format="WEBP", quality=quality, method=4)
+        if buf.tell() <= MAX_IMAGE_BYTES:
+            return buf.getvalue()
+    raise RuntimeError("Could not compress a layer small enough to store.")
+
+
+def delete_layers(item_id: str, count: int) -> None:
+    db = get_db()
+    for i in range(max(0, min(int(count or 0), MAX_LAYERS))):
+        db.collection(LAYERS_COLLECTION).document(f"{item_id}_{i}").delete()
+
+
 def get_exhibition() -> dict:
     """The current exhibition (number, title, curator's statement). Cached briefly;
     falls back to a default so pages never fail because of it."""
@@ -327,7 +360,7 @@ def set_exhibition(number: int, title: str, statement: str) -> None:
 
 def save_piece(
     image_bytes: bytes, title: str, prompt: str, style: str, style_label: str,
-    description: str = "", sketch_bytes: bytes = None,
+    description: str = "", sketch_bytes: bytes = None, layers: list = None,
 ) -> str:
     """Store a finished piece for the signed-in user: image bytes in one doc,
     metadata (including who made it and which exhibition it hangs in) in
@@ -340,6 +373,9 @@ def save_piece(
     db.collection(IMAGES_COLLECTION).document(doc_ref.id).set({"data": data})
     if sketch_bytes:
         db.collection(SKETCHES_COLLECTION).document(doc_ref.id).set({"data": compress_image(sketch_bytes)})
+    layers = layers or []
+    for i, layer in enumerate(layers):
+        db.collection(LAYERS_COLLECTION).document(f"{doc_ref.id}_{i}").set({"data": layer["data"]})
     doc_ref.set({
         "title": title,
         "prompt": prompt,
@@ -347,6 +383,7 @@ def save_piece(
         "style_label": style_label,
         "description": description,
         "has_sketch": bool(sketch_bytes),
+        "layers": [{"name": l["name"], "kind": l["kind"]} for l in layers],
         "exhibition": exhibition["number"],
         "exhibition_title": exhibition["title"],
         "creator_id": session.get("uid", ""),
@@ -811,6 +848,10 @@ def load_gallery() -> list:
             data["image_url"] = url_for("serve_image", item_id=doc.id)
         if data.get("has_sketch"):
             data["sketch_url"] = url_for("serve_sketch", item_id=doc.id)
+        data["layer_list"] = [
+            {"name": l.get("name", ""), "kind": l.get("kind", ""), "url": url_for("serve_layer", item_id=doc.id, idx=i)}
+            for i, l in enumerate((data.get("layers") or [])[:MAX_LAYERS]) if isinstance(l, dict)
+        ]
         items.append(data)
     # Catalogue numbers run oldest -> newest; items are listed newest first.
     for i, data in enumerate(items):
@@ -825,6 +866,18 @@ def load_gallery() -> list:
 @app.route("/sketch-image/<item_id>")
 def serve_sketch(item_id):
     snap = get_db().collection(SKETCHES_COLLECTION).document(item_id).get()
+    if not snap.exists:
+        abort(404)
+    resp = Response(snap.to_dict()["data"], mimetype="image/webp")
+    resp.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+    return resp
+
+
+@app.route("/layer-image/<item_id>/<int:idx>")
+def serve_layer(item_id, idx):
+    if idx < 0 or idx >= MAX_LAYERS:
+        abort(404)
+    snap = get_db().collection(LAYERS_COLLECTION).document(f"{item_id}_{idx}").get()
     if not snap.exists:
         abort(404)
     resp = Response(snap.to_dict()["data"], mimetype="image/webp")
@@ -1318,10 +1371,26 @@ def save_collage():
     if original:
         label += f", unified in {ART_STYLES[unified_style][0]}"
 
+    # The separate layers, so visitors can take the finished piece apart.
+    layers = []
+    try:
+        incoming = json.loads(request.form.get("layers_data", "[]"))
+    except ValueError:
+        incoming = []
+    for item in (incoming if isinstance(incoming, list) else [])[:MAX_LAYERS]:
+        try:
+            layers.append({
+                "name": " ".join(str(item.get("name", "")).split())[:80] or "Layer",
+                "kind": str(item.get("kind", ""))[:20],
+                "data": compress_layer(_data_url_bytes(str(item.get("image", "")), 6_000_000)),
+            })
+        except Exception:  # noqa: BLE001
+            continue  # a bad layer shouldn't lose the whole piece
+
     try:
         save_piece(
             raw, title, prompt, "collage", label, clean_description(request.form.get("description", "")),
-            sketch_bytes=original,
+            sketch_bytes=original, layers=layers,
         )
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not save the collage: {exc}", "error")
@@ -1393,6 +1462,7 @@ def delete_item(item_id):
                     pass
             db.collection(IMAGES_COLLECTION).document(item_id).delete()
             db.collection(SKETCHES_COLLECTION).document(item_id).delete()
+            delete_layers(item_id, len(data.get("layers") or []))
             doc_ref.delete()
     except Exception as exc:  # noqa: BLE001
         if hasattr(exc, "code") and exc.code in (403, 404):
@@ -1417,6 +1487,7 @@ def clear_gallery():
                     pass
             db.collection(IMAGES_COLLECTION).document(doc.id).delete()
             db.collection(SKETCHES_COLLECTION).document(doc.id).delete()
+            delete_layers(doc.id, len(doc.to_dict().get("layers") or []))
             doc.reference.delete()
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not clear gallery: {exc}", "error")

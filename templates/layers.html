@@ -341,6 +341,7 @@
       <form method="POST" action="{{ url_for('save_collage') }}" id="saveForm">
         <input type="hidden" name="collage_data" id="collageData">
         <input type="hidden" name="parts" id="collageParts">
+        <input type="hidden" name="layers_data" id="layersData">
         <input type="hidden" name="original_data" id="originalData">
         <input type="hidden" name="unified_style" id="unifiedStyle">
         <label class="label" for="collageTitle">Title <small>(optional)</small></label>
@@ -1606,6 +1607,31 @@
     closePad();
   });
 
+  // Every layer on its own transparent sheet, in place, so the piece can be taken apart.
+  function layerRenders() {
+    const out = [], S = 512, k = S / CW;
+    const enc = function (c) { const w = c.toDataURL('image/webp', 0.85); return w.indexOf('data:image/webp') === 0 ? w : c.toDataURL('image/png'); };
+    if (state.bg.type === 'image' || state.bg.type === 'color') {
+      const c = newCanvas(S, S), g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, S, S);
+      if (state.bg.type === 'color') { g.fillStyle = state.bg.color; g.fillRect(0, 0, S, S); }
+      else { g.save(); g.scale(k, k); drawCover(g, state.bg.img); g.restore(); }
+      out.push({ name: state.bg.type === 'color' ? 'Background colour' : (state.bg.label || 'Background'), kind: 'background', image: enc(c) });
+    }
+    state.objs.forEach(function (o) {
+      if (!o.visible || out.length >= 13) return;
+      const c = newCanvas(S, S), g = c.getContext('2d');
+      g.scale(k, k); drawObj(g, o, 1);
+      out.push({ name: o.name, kind: o.kind || 'object', image: enc(c) });
+    });
+    if (state.overlay && state.overlay.type !== 'none') {
+      const c = newCanvas(S, S), g = c.getContext('2d');
+      g.scale(k, k); paintOverlay(g);
+      out.push({ name: 'Texture', kind: 'texture', image: enc(c) });
+    }
+    return out;
+  }
+
   // ---------- saving ----------
   $('saveForm').addEventListener('submit', function (e) {
     if (!state.objs.length && state.bg.type === 'none') {
@@ -1634,6 +1660,7 @@
     if (state.bg.type === 'image') parts.push({ kind: 'scene', name: state.bg.label || 'Background scene' });
     state.objs.forEach(function (o) { if (o.visible) parts.push({ kind: o.kind === 'text' ? 'text' : 'object', name: o.name }); });
     $('collageParts').value = JSON.stringify(parts);
+    $('layersData').value = JSON.stringify(layerRenders());
     state.dirty = false;
   });
   armLoadingOverlay('saveForm', 'saveBtn', 'Hanging…');

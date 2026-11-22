@@ -147,6 +147,19 @@
   .zoom-compare { position: absolute; left: 50%; transform: translateX(-50%) translateY(6px); width: min(420px, 80vw); display: flex; align-items: center; gap: 14px; font-size: 10.5px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; opacity: 0; transition: opacity .4s ease .25s, transform .4s ease .25s; }
   #zoom-layer.open .zoom-compare { opacity: 1; transform: translateX(-50%); }
   .zoom-compare input { flex: 1; accent-color: var(--ink); margin: 0; cursor: ew-resize; }
+  .zoom-layers-btn { position: absolute; top: 14px; left: 22px; z-index: 3; padding: 9px 14px; font: inherit; font-size: 10.5px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; background: var(--ink); color: var(--paper); border: 1px solid var(--ink); cursor: pointer; opacity: 0; transition: opacity .4s ease .25s; }
+  #zoom-layer.open .zoom-layers-btn { opacity: 1; }
+  .zoom-layers-btn:hover { background: var(--accent); border-color: var(--accent); }
+  .zoom-layers { position: absolute; inset: 62px 3vw 3vh; z-index: 2; overflow-y: auto; background: var(--paper); border: 1px solid var(--ink); padding: 20px; display: none; cursor: default; }
+  .zoom-layers.on { display: block; }
+  .zoom-layers h4 { margin: 0 0 4px; font-family: var(--serif); font-weight: 400; font-size: 2rem; letter-spacing: -.01em; }
+  .zoom-layers p.sub { margin: 0 0 18px; font-size: 13px; color: var(--mute); }
+  .zl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 18px; }
+  .zl-card { margin: 0; }
+  .zl-card .zl-img { aspect-ratio: 1 / 1; border: 1px solid var(--ink); background: repeating-conic-gradient(#fff 0 25%, #e9e5db 0 50%) 0 0 / 16px 16px; box-shadow: 4px 5px 0 rgba(17,17,17,.85); }
+  .zl-card img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .zl-card figcaption { margin-top: 10px; font-size: 12px; line-height: 1.35; }
+  .zl-card figcaption b { display: block; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--mute); font-weight: 500; margin-bottom: 2px; }
   .zoom-hint { position: absolute; top: 20px; right: 26px; font-size: 10.5px; letter-spacing: .18em; text-transform: uppercase; color: var(--mute); opacity: 0; transition: opacity .4s ease .2s; }
   #zoom-layer.open .zoom-hint { opacity: 1; }
 
@@ -255,7 +268,9 @@
       creator: (figure && figure.dataset.creator) || '',
       exhibition: (figure && figure.dataset.exhibition) || '',
       sketch: (figure && figure.dataset.sketch) || '',
+      layers: [],
     };
+    try { meta.layers = JSON.parse((figure && figure.dataset.layers) || '[]'); } catch (e) { meta.layers = []; }
     const descBox = figure && figure.querySelector('.label-desc');
     meta.description = (descBox && descBox.value) || (figure && figure.dataset.description) || '';
 
@@ -309,11 +324,39 @@
       });
     }
 
+    let layersBtn = null, layersPanel = null;
+    if (meta.layers.length) {
+      layersPanel = document.createElement('div');
+      layersPanel.className = 'zoom-layers';
+      layersPanel.addEventListener('click', function (e) { e.stopPropagation(); });
+      const h = document.createElement('h4'); h.textContent = 'How it was made';
+      const sub = document.createElement('p'); sub.className = 'sub';
+      sub.textContent = meta.layers.length + ' layer' + (meta.layers.length === 1 ? '' : 's') + ', from the bottom up. Each is shown where it sits in the piece.';
+      const grid = document.createElement('div'); grid.className = 'zl-grid';
+      meta.layers.forEach(function (l, i) {
+        const card = document.createElement('figure'); card.className = 'zl-card';
+        const box = document.createElement('div'); box.className = 'zl-img';
+        const im = document.createElement('img'); im.src = l.url; im.alt = l.name; im.loading = 'lazy';
+        box.appendChild(im);
+        const cap = document.createElement('figcaption');
+        const b = document.createElement('b'); b.textContent = (i + 1) + ' · ' + ({ background: 'Background', object: 'Object', text: 'Text', texture: 'Texture', photo: 'Photo', paper: 'Paper', drawing: 'Drawing' }[l.kind] || 'Layer');
+        cap.append(b, document.createTextNode(l.name));
+        card.append(box, cap); grid.appendChild(card);
+      });
+      layersPanel.append(h, sub, grid);
+      layersBtn = document.createElement('button');
+      layersBtn.type = 'button'; layersBtn.className = 'zoom-layers-btn';
+      const setBtn = function () { layersBtn.textContent = layersPanel.classList.contains('on') ? '← Back to the piece' : 'See the layers (' + meta.layers.length + ')'; };
+      setBtn();
+      layersBtn.addEventListener('click', function (e) { e.stopPropagation(); layersPanel.classList.toggle('on'); setBtn(); });
+    }
+
     layer.append(backdrop, img);
     if (sketchImg) layer.append(sketchImg);
     layer.append(caption);
     if (compare) layer.append(compare);
     layer.append(hint);
+    if (layersPanel) layer.append(layersPanel, layersBtn);
     document.body.appendChild(layer);
     document.body.style.overflow = 'hidden';
     srcImg.style.visibility = 'hidden';
