@@ -278,6 +278,35 @@ ART_STYLES = {
         "pastel pink, lavender, mint and butter yellow, handwritten-style notes, "
         "gentle shadows, dreamy and nostalgic",
     ),
+    "paper_sculpture": (
+        "Layered Paper Sculpture",
+        "layered paper-cut sculpture: shapes cut from coloured card in several stacked "
+        "layers with real physical depth, each layer casting a soft shadow onto the one "
+        "below, crisp precise cut edges, a shallow shadow-box relief look, tactile card "
+        "texture, soft diffused studio lighting",
+    ),
+    "paper_illusion": (
+        "Paper Cut-Out Illusion",
+        "a clever photograph in which a hand holds a sheet of paper carrying a drawn and "
+        "cut-out illustration, lined up with the real scene behind it so the paper and the "
+        "world merge into one seamless image, real daylight, shallow depth of field",
+    ),
+    "childhood_abstract": (
+        "Childhood Abstract",
+        "large expressive abstract acrylic painting in a naive, childlike spirit: a "
+        "pale grey-white scraped ground with loose blocks and fragments of cerulean blue, "
+        "mustard, lime green, coral red and a little black, thin scribbled pencil and "
+        "oil-stick lines wandering across it, shapes that only hint at windows, boats or "
+        "houses, drips, scraped and layered paint, visible brush strokes and thick "
+        "impasto, raw, unfinished and unplanned, mostly abstract",
+    ),
+    "process_art": (
+        "Process Art",
+        "free, joyful process art as made by young children: big gestural paint marks, "
+        "finger-painted smears, drips and splatters, sponge and hand prints, scribbled "
+        "crayon lines and torn paper pieces glued down, bright primary colours, imperfect "
+        "and spontaneous with no planned subject, the evidence of making is the picture",
+    ),
     "auto": (
         "Just my prompt",
         "",
@@ -320,6 +349,10 @@ STYLE_BLURBS = {
     "collage_space": "Rockets, planets and halftone nebulae on midnight blue.",
     "collage_zine": "Photocopied, taped and scribbled, in black and one neon.",
     "collage_scrapbook": "Pastel paper, washi tape, stickers and pressed flowers.",
+    "paper_sculpture": "Stacked cut card with real depth and soft shadows.",
+    "paper_illusion": "A hand-held paper cut-out that merges with the real scene.",
+    "childhood_abstract": "Big, loose, childlike acrylic: blocks, scribbles and drips.",
+    "process_art": "Free paint, prints and torn paper, like a child's studio.",
     "auto": "No style added. It follows your words exactly.",
 }
 
@@ -334,6 +367,7 @@ OBJECT_VIEWS = {
 # Groups the style dropdown into sections: section label -> ordered style keys.
 STYLE_GROUPS = [
     ("Collage", ["collage", "collage_flat", "collage_botanical", "collage_newsprint", "collage_surreal", "collage_pop", "collage_space", "collage_zine", "collage_scrapbook"]),
+    ("Paper & Process", ["paper_sculpture", "paper_illusion", "childhood_abstract", "process_art"]),
     ("No style", ["auto"]),
     ("Classic & Painterly", ["realistic", "romanticism", "renaissance", "impressionism", "watercolor"]),
     ("Illustration", ["anime", "pixel", "cartoon"]),
