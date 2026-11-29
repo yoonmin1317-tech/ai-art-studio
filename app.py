@@ -5,6 +5,7 @@ import hmac
 import io
 import json
 import os
+import random
 import re
 import secrets
 import time
@@ -213,13 +214,10 @@ ART_STYLES = {
     ),
     "collage": (
         "Paper Collage",
-        "surreal mixed-media paper collage built from cut-out vintage photographs "
-        "and printed magazine paper, layered over painted paper strips; real "
-        "photographic texture on buildings and objects with torn and hand-cut "
-        "edges; clouds and shading made of halftone dot patterns; a big flat sun "
-        "or moon disc; swirling pink and orange decorative shapes; visible paper "
-        "grain, creases and soft shadows between the layers; a warm retro palette "
-        "of teal, coral pink, mustard yellow, cream and deep blue",
+        "mixed-media paper collage built from cut-out vintage photographs and "
+        "printed magazine paper, layered over painted and textured paper fields; "
+        "real photographic texture with torn and hand-cut edges, halftone dot "
+        "shading, visible paper grain, creases and soft shadows between the layers",
     ),
     "collage_flat": (
         "Flat Cut-Paper",
@@ -310,7 +308,7 @@ STYLE_BLURBS = {
     "vaporwave": "Pastel neon, retro grids and nostalgic haze.",
     "low_poly": "Faceted polygons with flat, sculpted shading.",
     "fractal": "Endless self-similar patterns that glow.",
-    "collage": "Layered cut paper, halftone dots and a warm retro palette.",
+    "collage": "Torn vintage photos and paper, with halftone shading.",
     "collage_flat": "Bold hand-cut colour shapes, like Matisse cut-outs.",
     "collage_botanical": "Pressed flowers, old book pages and polka-dot paper.",
     "collage_newsprint": "Torn newsprint, halftone photos and cut-out letters.",
@@ -1285,8 +1283,9 @@ def build_collage_prompt(user_prompt: str, style: str = "collage", direction: st
     if direction:
         idea += f" Art direction: {direction}"
     return (
-        f"{idea} Style: {look}. The mood of the idea decides the colours and lighting, so "
-        "ignore the style's default palette wherever it does not fit the feeling. One cohesive, "
+        f"{idea} Style: {look}. The idea decides the colours, lighting and backdrop, so follow the art "
+        "direction rather than any stock look, and avoid stock motifs (sun discs, swirling ribbons, "
+        "halftone clouds) unless the idea calls for them. One cohesive, "
         "richly layered composition that fills the whole frame, with a strong focal point and several "
         "distinct elements that carry the idea, not generic scenery. People, faces and hands are "
         "welcome, but none may be a recognizable real person. Tasteful and suitable for all ages: "
@@ -1332,6 +1331,18 @@ PLANNER_MODELS = ["gpt-5.5", "gpt-4.1", "gpt-4.1-mini", "gpt-4o"]  # strongest f
 MAX_ELEMENTS = 5
 
 
+_PALETTES = [
+    "ink black, bone white and one signal red", "dusty rose, sage green and charcoal", "midnight blue, silver and acid yellow",
+    "burnt orange, olive and cream", "violet, lime and deep brown", "faded denim blue, tan and brick red",
+    "emerald, gold and black", "pale grey, pastel pink and a single cobalt blue", "rust, mustard and forest green",
+    "teal, magenta and ivory", "sepia, cream and oxblood", "turquoise, tangerine and navy",
+]
+_BACKDROPS = [
+    "a night street seen through rain", "a patterned wallpaper room with a torn corner", "a wide empty field under heavy weather",
+    "an old map and ledger paper surface", "an ocean or shoreline", "a dark theatre stage", "layered painted colour fields with no scenery",
+    "a rooftop skyline at dusk", "a forest of cut paper trees", "a plain studio wall with a single window", "a dense crowd of faint figures",
+    "a vast starless sky of crumpled paper",
+]
 DIRECTOR_MODELS = ["gpt-4.1", "gpt-4.1-mini", "gpt-4o"]
 
 
@@ -1351,6 +1362,12 @@ def art_direction(user_prompt: str, style: str, mood: str = "") -> str:
         "sensual, suggestive or sexualized (no close-ups of lips, mouths or tongues, no bare bodies, no "
         "pleasure or desire imagery), and no gore. Do not name artists or real people, and do not mention "
         "text. Reply with the direction only."
+    )
+    # Every picture starts from a different palette and backdrop so they do not all look alike.
+    ask += (
+        f" Starting point for variety (adapt or ignore it if the mood demands): palette of {random.choice(_PALETTES)}; "
+        f"backdrop of {random.choice(_BACKDROPS)}. Do not fall back on stock motifs such as a big sun disc, swirling "
+        "ribbons or halftone clouds unless the idea truly calls for them."
     )
     client = get_client()
     for model in DIRECTOR_MODELS:
