@@ -214,10 +214,13 @@ ART_STYLES = {
     ),
     "collage": (
         "Paper Collage",
-        "mixed-media paper collage built from cut-out vintage photographs and "
-        "printed magazine paper, layered over painted and textured paper fields; "
-        "real photographic texture with torn and hand-cut edges, halftone dot "
-        "shading, visible paper grain, creases and soft shadows between the layers",
+        "surreal mixed-media paper collage built from cut-out vintage photographs "
+        "and printed magazine paper, layered over painted paper strips; real "
+        "photographic texture on buildings and objects with torn and hand-cut "
+        "edges; clouds and shading made of halftone dot patterns; a big flat sun "
+        "or moon disc; swirling pink and orange decorative shapes; visible paper "
+        "grain, creases and soft shadows between the layers; a warm retro palette "
+        "of teal, coral pink, mustard yellow, cream and deep blue",
     ),
     "collage_flat": (
         "Flat Cut-Paper",
@@ -308,7 +311,7 @@ STYLE_BLURBS = {
     "vaporwave": "Pastel neon, retro grids and nostalgic haze.",
     "low_poly": "Faceted polygons with flat, sculpted shading.",
     "fractal": "Endless self-similar patterns that glow.",
-    "collage": "Torn vintage photos and paper, with halftone shading.",
+    "collage": "Layered cut paper, halftone dots and a warm retro palette.",
     "collage_flat": "Bold hand-cut colour shapes, like Matisse cut-outs.",
     "collage_botanical": "Pressed flowers, old book pages and polka-dot paper.",
     "collage_newsprint": "Torn newsprint, halftone photos and cut-out letters.",
@@ -797,7 +800,7 @@ def build_prompt(user_prompt: str, style: str) -> str:
     if not style_desc:  # "Just my prompt": exactly what was typed
         return user_prompt
     if style.startswith("collage"):  # collage styles are always the restrained, clean look unless asked otherwise
-        return build_collage_prompt(user_prompt, style, "", "clean")
+        return build_collage_prompt(user_prompt, style, "", DEFAULT_DENSITY)
     text = f"{user_prompt}. {style_desc}. Include only what the description names: do not add people, buildings or scenery it does not mention."
     # The anti-glossy-AI-look guidance only makes sense for photos of people;
     # it fights against what anime/pixel/cartoon/etc. styles are going for.
@@ -1069,8 +1072,7 @@ def generate():
 
     try:
         if style.startswith("collage"):
-            direction = art_direction(prompt, style)
-            image_bytes = generate_image(prompt, style, compose_prompt(prompt, style, direction, "clean"))
+            image_bytes = generate_image(prompt, style, compose_prompt(prompt, style, "", DEFAULT_DENSITY))
         else:
             image_bytes = generate_image(prompt, style)
     except Exception as exc:  # noqa: BLE001
@@ -1284,6 +1286,7 @@ def cut_out_photo(photo: bytes) -> bytes:
 
 
 DENSITIES = ("clean", "balanced", "rich")
+DEFAULT_DENSITY = "rich"  # the full, richly layered collage; Clean and Balanced are options
 CLEAN_FLAVOR = {
     "collage_flat": "flat hand-cut shapes of solid colour paper",
     "collage_botanical": "a few pressed leaves or a single flower bloom",
@@ -1310,8 +1313,9 @@ DENSITY_LAYOUT = {
         "around them."
     ),
     "rich": (
-        "One cohesive, dense, richly layered composition that fills the whole frame, with a strong focal point "
-        "and several distinct elements."
+        "One cohesive, dense, richly layered composition that fills the whole frame, with many varied elements "
+        "(at least five distinct objects) at different scales, and a clear foreground, middle ground and sky or "
+        "backdrop."
     ),
 }
 
@@ -1328,14 +1332,20 @@ MEANING_PROMPT = {
 }
 
 
-def build_collage_prompt(user_prompt: str, style: str = "collage", direction: str = "", density: str = "clean", meaning: str = "symbolic") -> str:
-    density = density if density in DENSITIES else "clean"
+def build_collage_prompt(user_prompt: str, style: str = "collage", direction: str = "", density: str = DEFAULT_DENSITY, meaning: str = "symbolic") -> str:
+    density = density if density in DENSITIES else DEFAULT_DENSITY
     look = ART_STYLES.get(style, ART_STYLES["collage"])[1] or ART_STYLES["collage"][1]
     if density == "clean":
         look = CLEAN_COLLAGE_LOOK + (f"; flavour: {CLEAN_FLAVOR[style]}" if style in CLEAN_FLAVOR else "")
     idea = f"A finished collage-style image of: {user_prompt}."
     if direction:
         idea += f" Art direction: {direction}"
+    if density == "rich":
+        return (
+            f"{idea} Style: {look}. {DENSITY_LAYOUT['rich']} Original artwork; any person shown must not be "
+            "a recognizable real person. Tasteful and suitable for all ages: nothing erotic, sensual or "
+            "suggestive, and no close-ups of lips or mouths. No text or watermarks."
+        )
     return (
         f"{idea} Style: {look}. {DENSITY_LAYOUT[density]} The idea decides the colours, lighting and "
         "backdrop, so follow the art direction rather than any stock look, and avoid stock motifs (sun "
@@ -1466,7 +1476,7 @@ def art_direction(user_prompt: str, style: str, mood: str = "", density: str = "
     return ""
 
 
-def compose_prompt(user_prompt: str, style: str, direction: str = "", density: str = "clean", meaning: str = "symbolic") -> str:
+def compose_prompt(user_prompt: str, style: str, direction: str = "", density: str = DEFAULT_DENSITY, meaning: str = "symbolic") -> str:
     """One whole, cohesive picture to split into layers afterwards."""
     if style.startswith("collage"):
         return build_collage_prompt(user_prompt, style, direction, density, meaning)
@@ -1479,7 +1489,7 @@ def compose_prompt(user_prompt: str, style: str, direction: str = "", density: s
         "clean": "Calm and uncluttered: one clear focal subject with generous empty space.",
         "balanced": "One clear focal subject with a few supporting elements and some breathing room.",
         "rich": "One cohesive composition that fills the whole frame.",
-    }[density if density in DENSITIES else "clean"]
+    }[density if density in DENSITIES else DEFAULT_DENSITY]
     return f"{text} {layout} Tasteful and suitable for all ages: nothing erotic or suggestive."
 
 
@@ -1594,7 +1604,7 @@ def layers_compose():
     style = data.get("style") if data.get("style") in ART_STYLES else DEFAULT_STYLE
     split = bool(data.get("split", True))
     mood = " ".join(str(data.get("mood", "")).split())[:80]
-    density = data.get("density") if data.get("density") in DENSITIES else "clean"
+    density = data.get("density") if data.get("density") in DENSITIES else DEFAULT_DENSITY
     meaning = data.get("meaning") if data.get("meaning") in MEANINGS else "symbolic"
     if not prompt:
         return jsonify(error="Describe what to make first."), 400
@@ -1604,7 +1614,7 @@ def layers_compose():
         return jsonify(error=f"Could not check the daily usage limit: {exc}"), 503
     if message:
         return jsonify(error=message), 429
-    direction = art_direction(prompt, style, mood, density, meaning) if style != "auto" else ""
+    direction = art_direction(prompt, style, mood, density, meaning) if style != "auto" and (density != "rich" or mood) else ""
     try:
         raw = generate_image(prompt, style, compose_prompt(prompt, style, direction, density, meaning))
     except Exception as exc:  # noqa: BLE001

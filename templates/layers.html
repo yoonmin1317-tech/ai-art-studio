@@ -209,12 +209,12 @@
       <textarea class="textarea" id="compPrompt" rows="2" placeholder="city" maxlength="400"></textarea>
       <label class="label">How full</label>
       <div class="chips" style="margin-bottom:16px">
-        <label class="chip"><input type="radio" name="cdensity" value="clean" checked><span>Clean</span></label>
+        <label class="chip"><input type="radio" name="cdensity" value="clean"><span>Clean</span></label>
         <label class="chip"><input type="radio" name="cdensity" value="balanced"><span>Balanced</span></label>
-        <label class="chip"><input type="radio" name="cdensity" value="rich"><span>Full</span></label>
+        <label class="chip"><input type="radio" name="cdensity" value="rich" checked><span>Full</span></label>
       </div>
-      <p class="note" style="margin:-8px 0 16px" id="densityNote">Clean: one clear subject with plenty of space and only small hints of cut paper.</p>
-      <label class="label">For ideas like feelings</label>
+      <p class="note" style="margin:-8px 0 16px" id="densityNote">Full: a dense, richly layered collage with many elements.</p>
+      <label class="label">For ideas like feelings <small>(Clean and Balanced only)</small></label>
       <div class="chips" style="margin-bottom:6px">
         <label class="chip"><input type="radio" name="cmeaning" value="symbolic" checked><span>Symbolic</span></label>
         <label class="chip"><input type="radio" name="cmeaning" value="abstract"><span>Fully abstract</span></label>
@@ -1208,7 +1208,7 @@
     try {
       say('Deciding how to express it, then painting the whole picture in ' + styleLabel(style) + '. This usually takes 20 to 60 seconds.');
       busy('Painting the whole picture…');
-      const j = await postJson(COMPOSE_URL, { prompt: prompt, style: style, split: split, mood: $('compMood').value.trim(), density: (document.querySelector('input[name="cdensity"]:checked') || { value: 'clean' }).value, meaning: (document.querySelector('input[name="cmeaning"]:checked') || { value: 'symbolic' }).value });
+      const j = await postJson(COMPOSE_URL, { prompt: prompt, style: style, split: split, mood: $('compMood').value.trim(), density: (document.querySelector('input[name="cdensity"]:checked') || { value: 'rich' }).value, meaning: (document.querySelector('input[name="cmeaning"]:checked') || { value: 'symbolic' }).value });
       if (j.direction) { $('compNote').hidden = false; $('compNote').textContent = 'Interpreted as: ' + j.direction; } else { $('compNote').hidden = true; }
       const whole = await loadImage(j.image);
       state.objs = []; setBackgroundImage(whole, prompt.slice(0, 60)); state.sel = null;

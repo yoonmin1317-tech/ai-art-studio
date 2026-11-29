@@ -98,7 +98,7 @@
                   data-prompt="{{ item.prompt }}" data-creator="{{ item.creator or '' }}"
                   data-description="{{ item.description }}" data-title="{{ item.title }}"
                   data-exhibition="{% if item.exhibition %}Exhibition No. {{ item.exhibition }}{% endif %}" data-sketch="{{ item.sketch_url or '' }}"{% if item.layer_list %} data-layers='{{ item.layer_list|tojson }}'{% endif %}>
-            <div class="frame" onclick="openZoom(this.querySelector('img'))">{% if item.layer_list %}<span class="lay-badge" title="Open it to see the layers">{{ item.layer_list|length }} layers</span>{% endif %}
+            <div class="frame" onclick="openZoom(this.querySelector('img'))">{% if item.layer_list %}<span class="lay-badge" title="Open it to see the layers">{{ item.layer_list|length }} layer{{ '' if item.layer_list|length == 1 else 's' }}</span>{% endif %}
               <div class="mat"><img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy"></div>
             </div>
             <figcaption class="tomb">
