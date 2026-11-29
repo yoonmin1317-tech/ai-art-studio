@@ -1744,7 +1744,7 @@ def clean_revise_ops(raw, layer_ids: set) -> list:
             elif kind in ("background", "whole"):
                 text = " ".join(str(o["prompt"]).split())[:300]; assert text
                 ops.append({"op": kind, "prompt": text})
-        except (AssertionError, KeyError, TypeError, ValueError):
+        except (AssertionError, AttributeError, KeyError, TypeError, ValueError):
             continue
     return ops
 
