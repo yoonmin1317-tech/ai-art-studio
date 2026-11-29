@@ -30,7 +30,7 @@
 
   .desk { background-color: var(--paper-2); background-image: linear-gradient(rgba(17,17,17,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(17,17,17,.05) 1px, transparent 1px); background-size: 26px 26px; padding: clamp(14px, 3vw, 34px); }
   @media (min-width: 961px) { .collage > div:first-child { position: sticky; top: 14px; } }
-  #stage { display: block; width: 100%; max-width: max(260px, min(720px, calc(100vh - 270px))); margin: 0 auto; aspect-ratio: 1 / 1; background: #fff; box-shadow: 0 0 0 1px var(--ink), 10px 12px 0 rgba(17,17,17,.9); touch-action: none; cursor: default; }
+  #stage { display: block; width: 100%; max-width: max(260px, min(720px, calc(100vh - 400px))); margin: 0 auto; aspect-ratio: 1 / 1; background: #fff; box-shadow: 0 0 0 1px var(--ink), 10px 12px 0 rgba(17,17,17,.9); touch-action: none; cursor: default; }
   .stage-hint { margin: 14px 0 0; font-size: 12px; color: var(--mute); }
 
   .block { padding: 0 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--hair); }
@@ -45,6 +45,8 @@
   .txt-in { width: 100%; font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid var(--ink); background: var(--white); resize: vertical; }
   #textCtl .wide { grid-column: 2 / 4; }
   .fontsel { width: 100%; height: 36px; font: inherit; font-size: 15px; border: 1px solid var(--ink); background: var(--white); padding: 0 8px; margin-bottom: 14px; }
+  .fixit { margin-top: 16px; padding: 14px 14px 4px; border: 1px solid var(--ink); background: var(--white); }
+  .fixit .label { margin-bottom: 6px; }
   .ai-row { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hair); }
   .ai-in { display: flex; gap: 8px; }
   .ai-in .input { flex: 1; min-width: 0; }
@@ -170,6 +172,11 @@
       <label class="solo"><input type="checkbox" id="soloChk"> Solo</label>
     </div>
     <div class="desk"><canvas id="stage" width="1024" height="1024" aria-label="Collage canvas"></canvas></div>
+    <div class="fixit" id="fixIt">
+      <label class="label" for="fixText">Tell me what to fix</label>
+      <div class="ai-in"><input class="input" type="text" id="fixText" maxlength="300" placeholder="Make the sun smaller, remove the dog, move the balloon left…"><button type="button" class="btn accent" id="fixBtn">Fix it</button></div>
+      <p class="status" id="fixStatus" role="status"></p>
+    </div>
     <p class="stage-hint">Click a layer to select it. Drag to move, drag a corner to resize, drag the round handle to turn. Use Prev/Next (or [ and ]) to flip through layers; Solo fades the rest so you can focus. Duplicate with the button above, Ctrl/Cmd + D, or hold Alt while dragging. Arrow keys nudge; Delete removes.</p>
   </div>
 
@@ -480,6 +487,7 @@
 (function () {
   const CW = 1024, PAD = 768, F = CW / PAD;
   const MAKE_URL = "{{ url_for('layers_make') }}";
+  const REVISE_URL = "{{ url_for('layers_revise') }}";
   const SPLIT_URL = "{{ url_for('layers_split') }}";
   const COMPOSE_URL = "{{ url_for('layers_compose') }}";
   const UNIFY_URL = "{{ url_for('layers_unify') }}";
@@ -1224,6 +1232,103 @@
       say(err.message, true);
     } finally { state.busy = ''; refresh(); btn.disabled = false; btn.textContent = label; $('splitAgainBtn').disabled = false; showSplitAgain(); }
   });
+
+  // ---------- fix it: tell the editor what to change ----------
+  function layerInfo(o) {
+    return { id: o.id, name: o.name, kind: o.kind || 'object', cx: o.x / CW, cy: o.y / CW, w: o.w * o.scale / CW, h: o.h * o.scale / CW,
+      opacity: o.opacity, blend: o.blend || 'source-over', edge: o.edge || 'none', texture: o.tex || 'none' };
+  }
+  function flatPicture() {
+    render(false);
+    const src = stage.toDataURL('image/jpeg', 0.9);
+    render();
+    return src;
+  }
+  $('fixBtn').addEventListener('click', async function () {
+    const btn = $('fixBtn'), st = $('fixStatus'), text = $('fixText').value.trim();
+    const say = function (t, bad) { st.className = 'status' + (bad ? ' bad' : ''); st.textContent = t; };
+    if (!text) { say('Say what you want changed first.', true); return; }
+    if (!state.objs.length && state.bg.type === 'none') { say('Make or add something first.', true); return; }
+    if (state.busy) { say('Wait for the layers to finish drawing first.', true); return; }
+    const before = snap(), style = curStyle(), flat = flatPicture(), notes = [];
+    btn.disabled = true; $('compBtn').disabled = true;
+    state.busy = 'Working on your change…'; refresh();
+    try {
+      say('Working out what to change…');
+      const j = await postJson(REVISE_URL, { instruction: text, layers: state.objs.filter(function (o) { return o.visible; }).map(layerInfo), image: flat });
+      const ops = j.ops || [];
+      if (!ops.length) { say('I could not find anything to change from that. Try naming the layer and what should change, for example "make the sun smaller".', true); return; }
+      say((j.message || 'Applying your change') + '…');
+      const find = function (id) { return state.objs.find(function (o) { return o.id === id; }); };
+      const aiOps = [];
+      ops.forEach(function (op) {
+        const o = op.layer !== undefined ? find(op.layer) : null;
+        if (op.layer !== undefined && !o) return;
+        switch (op.op) {
+          case 'delete': state.objs.splice(state.objs.indexOf(o), 1); break;
+          case 'move': if (op.x !== undefined) { o.x = op.x * CW; o.y = op.y * CW; } else { o.x += op.dx * CW; o.y += op.dy * CW; } break;
+          case 'resize': o.scale = Math.max(0.02, Math.min(8, o.scale * op.factor)); break;
+          case 'rotate': o.rot += op.degrees * Math.PI / 180; break;
+          case 'flip': o.flip = !o.flip; break;
+          case 'opacity': o.opacity = op.value; break;
+          case 'blend': o.blend = op.mode; break;
+          case 'edge': o.edge = op.mode; break;
+          case 'texture': o.tex = op.type; o.texAmt = op.amount; break;
+          case 'front': state.objs.splice(state.objs.indexOf(o), 1); state.objs.push(o); break;
+          case 'back': state.objs.splice(state.objs.indexOf(o), 1); state.objs.unshift(o); break;
+          case 'overlay': state.overlay = { type: op.type, amt: op.amount }; break;
+          default: aiOps.push(op);
+        }
+      });
+      state.sel = state.objs.some(function (o) { return o.id === state.sel; }) ? state.sel : null;
+      refresh();
+
+      // Changes that need the AI: redraw a layer, add one, repaint the background, or redraw it all.
+      const whole = aiOps.find(function (o) { return o.op === 'whole'; });
+      if (whole) {
+        if (!confirm('This change redraws the whole picture as one flat image, so the layers are lost (Undo brings them back). Continue?')) { notes.push('Skipped the whole-picture change.'); }
+        else {
+          state.busy = 'Redrawing the whole picture…'; refresh();
+          const r = await postJson(MAKE_URL, { kind: 'revise_all', prompt: whole.prompt, style: style, refs: [flat] });
+          const img = await loadImage(r.image);
+          state.objs = []; setBackgroundImage(img, 'Revised picture'); state.sel = null;
+          state.unsplit = { image: r.image, style: style, label: text.slice(0, 60) };
+          showSplitAgain();
+        }
+      } else if (aiOps.length) {
+        let done = 0;
+        await runPool(aiOps, 3, async function (op) {
+          try {
+            if (op.op === 'redraw') {
+              const o = find(op.layer); if (!o) return;
+              const box = { name: o.name, x: o.x / CW - o.w * o.scale / CW / 2, y: o.y / CW - o.h * o.scale / CW / 2, w: o.w * o.scale / CW, h: o.h * o.scale / CW };
+              const r = await postJson(MAKE_URL, { kind: 'redraw', prompt: o.name + '|' + op.prompt, style: style, refs: [flat] });
+              const n = placeExtracted(box, await loadImage(r.image));
+              Object.assign(o, { img: n.img, w: n.w, h: n.h, x: n.x, y: n.y, scale: n.scale });
+            } else if (op.op === 'add') {
+              const r = await postJson(MAKE_URL, { kind: 'object', prompt: op.prompt, style: style, refs: [flat] });
+              const img = await loadImage(r.image);
+              state.objs.push({ id: state.nextId++, name: op.prompt.slice(0, 40), kind: 'object', img: img, w: img.width, h: img.height,
+                x: op.x * CW, y: op.y * CW, scale: op.size * CW / Math.max(img.width, img.height), rot: 0, opacity: 1, flip: false, visible: true,
+                blend: 'source-over', edge: 'none', tex: 'none', texAmt: 50 });
+            } else if (op.op === 'background') {
+              const r = await postJson(MAKE_URL, { kind: 'scene', prompt: op.prompt, style: style, refs: [flat] });
+              setBackgroundImage(await loadImage(r.image), 'Background');
+            }
+          } catch (err) { notes.push('Could not do "' + (op.prompt || op.op) + '": ' + err.message); }
+          done++; state.busy = 'Applying your change: ' + done + ' of ' + aiOps.length + '…'; refresh();
+        });
+      }
+      state.sel = state.objs.some(function (o) { return o.id === state.sel; }) ? state.sel : null;
+      commit(before);
+      say((j.message || 'Done.') + (notes.length ? ' ' + notes.join(' ') : ' Done. Undo reverses it.'), notes.length > 0 && !/Skipped/.test(notes.join(' ')));
+      $('fixText').value = '';
+    } catch (err) {
+      say(err.message, true);
+      restore(before); refresh();
+    } finally { state.busy = ''; refresh(); btn.disabled = false; $('compBtn').disabled = false; }
+  });
+  $('fixText').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('fixBtn').click(); } });
 
   // Retry on the picture that is already on the canvas, without painting a new one.
   $('splitAgainBtn').addEventListener('click', async function () {

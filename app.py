@@ -1573,6 +1573,36 @@ def extract_element(name: str, desc: str, artwork: bytes) -> bytes:
     return _isolated(base, [artwork], f"the {name}", crop=False)
 
 
+def redraw_element(name: str, change: str, artwork: bytes) -> bytes:
+    """One element of the artwork redrawn alone, with a requested change applied."""
+    base = (
+        f"The attached image is a finished artwork. Take only the {name} from it and redraw it as one separate "
+        f"cut-out with this change applied: {change}. Keep its shape, style, texture, and its position and size in "
+        "the frame; everything about it that the change does not mention stays the same. Show nothing else, no "
+        "ground, no shadow, no text."
+    )
+    return _isolated(base, [artwork], f"the {name}", crop=False)
+
+
+def revise_whole(change: str, artwork: bytes) -> bytes:
+    """Redraw a whole picture with one change, keeping everything else the same."""
+    client = get_client()
+    prompt = (
+        "The attached image is a finished artwork. Apply this change and keep everything else exactly the same "
+        f"(same composition, style, colours and texture unless the change says otherwise): {change}. "
+        "No text or watermarks."
+    )
+    failures = []
+    for model in SKETCH_MODELS:
+        try:
+            return _model_image(client, model, prompt, [artwork])
+        except Exception as exc:  # noqa: BLE001
+            if _declined(str(exc)):
+                raise RuntimeError(DECLINED_MESSAGE) from exc
+            failures.append(f"{model}: {exc}")
+    raise RuntimeError("Could not make that change. Details:\n" + "\n".join(failures))
+
+
 def make_backdrop(names: list, artwork: bytes) -> bytes:
     """The artwork with the listed elements removed and the scenery behind them filled in."""
     client = get_client()
@@ -1630,6 +1660,136 @@ def layers_compose():
     return jsonify(image="data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii"), elements=elements, direction=direction)
 
 
+REVISE_MODELS = ["gpt-4.1", "gpt-5.5", "gpt-4.1-mini"]
+BLEND_MODES = ("source-over", "multiply", "screen", "overlay", "soft-light")
+TEXTURES = ("none", "halftone", "newsprint", "grain", "crumple", "film", "canvas", "speckle", "aged", "lines", "dots")
+OVERLAYS = ("none", "grain", "film", "crumple", "canvas", "speckle", "aged", "lines", "dots")
+EDGES = ("none", "shadow", "rim", "torn")
+MAX_REVISE_OPS = 12
+REVISE_SPEC = (
+    "You are the editing assistant for a layered paper-collage editor. The user looks at the picture and tells "
+    "you what to fix. Turn their request into a short list of operations on the layers. Positions are fractions "
+    "of the canvas width and height (0,0 is the top-left corner, 1,1 the bottom-right). Layers are listed from the "
+    "bottom of the stack to the top; each has an id, a name, its centre (cx, cy), its size (w, h) as fractions, "
+    "opacity (0 to 1), blend, edge and texture.\n"
+    "Allowed operations (use layer ids exactly as listed):\n"
+    '{"op":"delete","layer":ID}\n'
+    '{"op":"move","layer":ID,"x":0-1,"y":0-1}  (new centre)  or  {"op":"move","layer":ID,"dx":-1..1,"dy":-1..1}  (shift)\n'
+    '{"op":"resize","layer":ID,"factor":0.1-5}  (multiplies the size; "smaller" is about 0.7, "bigger" about 1.4)\n'
+    '{"op":"rotate","layer":ID,"degrees":-180..180}  (turns it by this many degrees)\n'
+    '{"op":"flip","layer":ID}\n'
+    '{"op":"opacity","layer":ID,"value":0.05-1}\n'
+    '{"op":"blend","layer":ID,"mode":"source-over|multiply|screen|overlay|soft-light"}\n'
+    '{"op":"edge","layer":ID,"mode":"none|shadow|rim|torn"}\n'
+    '{"op":"texture","layer":ID,"type":"none|halftone|newsprint|grain|crumple|film|canvas|speckle|aged|lines|dots","amount":5-100}\n'
+    '{"op":"front","layer":ID} or {"op":"back","layer":ID}\n'
+    '{"op":"overlay","type":"none|grain|film|crumple|canvas|speckle|aged|lines|dots","amount":5-100}  (a texture over the whole collage)\n'
+    '{"op":"redraw","layer":ID,"prompt":"what that layer should look like now"}  (AI redraws that one layer, for colour or content changes)\n'
+    '{"op":"add","prompt":"the new element","x":0-1,"y":0-1,"size":0.05-0.8}  (AI makes a new layer; size is its larger side as a fraction)\n'
+    '{"op":"background","prompt":"the new empty backdrop"}  (AI repaints the background)\n'
+    '{"op":"whole","prompt":"the change to the whole picture"}  (AI redraws the whole picture as one flat image, which loses the layers: use it ONLY when the request cannot be done with the other operations, for example changing the weather or time of day of everything)\n'
+    "Prefer the cheap operations (move, resize, opacity, texture and so on) over redraw, add or background. "
+    "Do not invent layers. If a request is unclear or impossible, return no operations and explain in the message. "
+    'Reply with JSON only: {"message":"one short sentence saying what you will do","ops":[...]}.'
+)
+
+
+def _num(v, lo, hi):
+    f = float(v)
+    return max(lo, min(hi, f))
+
+
+def clean_revise_ops(raw, layer_ids: set) -> list:
+    ops = []
+    for o in (raw if isinstance(raw, list) else [])[:MAX_REVISE_OPS]:
+        try:
+            kind = str(o.get("op"))
+            if kind in ("delete", "flip", "front", "back"):
+                lid = int(o["layer"]); assert lid in layer_ids
+                ops.append({"op": kind, "layer": lid})
+            elif kind == "move":
+                lid = int(o["layer"]); assert lid in layer_ids
+                if "x" in o and "y" in o:
+                    ops.append({"op": "move", "layer": lid, "x": _num(o["x"], 0, 1), "y": _num(o["y"], 0, 1)})
+                else:
+                    ops.append({"op": "move", "layer": lid, "dx": _num(o["dx"], -1, 1), "dy": _num(o["dy"], -1, 1)})
+            elif kind == "resize":
+                lid = int(o["layer"]); assert lid in layer_ids
+                ops.append({"op": kind, "layer": lid, "factor": _num(o["factor"], 0.1, 5)})
+            elif kind == "rotate":
+                lid = int(o["layer"]); assert lid in layer_ids
+                ops.append({"op": kind, "layer": lid, "degrees": _num(o["degrees"], -180, 180)})
+            elif kind == "opacity":
+                lid = int(o["layer"]); assert lid in layer_ids
+                ops.append({"op": kind, "layer": lid, "value": _num(o["value"], 0.05, 1)})
+            elif kind == "blend":
+                lid = int(o["layer"]); assert lid in layer_ids and o["mode"] in BLEND_MODES
+                ops.append({"op": kind, "layer": lid, "mode": o["mode"]})
+            elif kind == "edge":
+                lid = int(o["layer"]); assert lid in layer_ids and o["mode"] in EDGES
+                ops.append({"op": kind, "layer": lid, "mode": o["mode"]})
+            elif kind == "texture":
+                lid = int(o["layer"]); assert lid in layer_ids and o["type"] in TEXTURES
+                ops.append({"op": kind, "layer": lid, "type": o["type"], "amount": _num(o.get("amount", 50), 5, 100)})
+            elif kind == "overlay":
+                assert o["type"] in OVERLAYS
+                ops.append({"op": kind, "type": o["type"], "amount": _num(o.get("amount", 40), 5, 100)})
+            elif kind == "redraw":
+                lid = int(o["layer"]); assert lid in layer_ids
+                text = " ".join(str(o["prompt"]).split())[:240]; assert text
+                ops.append({"op": kind, "layer": lid, "prompt": text})
+            elif kind == "add":
+                text = " ".join(str(o["prompt"]).split())[:240]; assert text
+                ops.append({"op": kind, "prompt": text, "x": _num(o["x"], 0, 1), "y": _num(o["y"], 0, 1), "size": _num(o.get("size", 0.3), 0.05, 0.8)})
+            elif kind in ("background", "whole"):
+                text = " ".join(str(o["prompt"]).split())[:300]; assert text
+                ops.append({"op": kind, "prompt": text})
+        except (AssertionError, KeyError, TypeError, ValueError):
+            continue
+    return ops
+
+
+@app.route("/layers/revise", methods=["POST"])
+def layers_revise():
+    """Turn "make the sun smaller, remove the dog" into operations on the layers."""
+    data = request.get_json(silent=True) or {}
+    instruction = " ".join(str(data.get("instruction", "")).split())[:400]
+    if not instruction:
+        return jsonify(error="Say what you want changed."), 400
+    layers = []
+    for l in (data.get("layers") if isinstance(data.get("layers"), list) else [])[:40]:
+        try:
+            layers.append({
+                "id": int(l["id"]), "name": " ".join(str(l.get("name", "")).split())[:60], "kind": str(l.get("kind", ""))[:12],
+                "cx": round(_num(l.get("cx", 0.5), -1, 2), 3), "cy": round(_num(l.get("cy", 0.5), -1, 2), 3),
+                "w": round(_num(l.get("w", 0.3), 0, 4), 3), "h": round(_num(l.get("h", 0.3), 0, 4), 3),
+                "opacity": round(_num(l.get("opacity", 1), 0, 1), 2), "blend": str(l.get("blend", "source-over"))[:12],
+                "edge": str(l.get("edge", "none"))[:8], "texture": str(l.get("texture", "none"))[:10],
+            })
+        except (KeyError, TypeError, ValueError):
+            continue
+    ids = {l["id"] for l in layers}
+    content = [{"type": "text", "text": f"{REVISE_SPEC}\n\nLayers (bottom to top): {json.dumps(layers)}\n\nUser request: {instruction}"}]
+    refs = parse_refs([data.get("image")])
+    if refs:
+        img = Image.open(io.BytesIO(refs[0])).convert("RGB")
+        img.thumbnail((768, 768))
+        buf = io.BytesIO(); img.save(buf, format="JPEG", quality=85)
+        content.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")}})
+    client = get_client()
+    last = None
+    for model in REVISE_MODELS:
+        try:
+            resp = client.chat.completions.create(
+                model=model, response_format={"type": "json_object"}, messages=[{"role": "user", "content": content}])
+            raw = json.loads(resp.choices[0].message.content)
+            message = " ".join(str(raw.get("message", "")).split())[:240] if isinstance(raw, dict) else ""
+            return jsonify(message=message, ops=clean_revise_ops(raw.get("ops") if isinstance(raw, dict) else [], ids))
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+    return jsonify(error=f"Could not work out that change: {last}"), 502
+
+
 @app.route("/layers/split", methods=["POST"])
 def layers_split():
     """Plan the separate elements of a picture that is already on the canvas."""
@@ -1656,10 +1816,13 @@ def layers_make():
     elif kind == "drawing":
         if not refs or not prompt:
             return jsonify(error="Draw something and describe it first."), 400
-    elif kind in ("extract", "backdrop"):
+    elif kind == "revise_all":
+        if not refs or not prompt:
+            return jsonify(error="The picture or the change is missing."), 400
+    elif kind in ("extract", "backdrop", "redraw"):
         if not refs:
             return jsonify(error="The artwork to split is missing."), 400
-        if kind == "extract" and not prompt:
+        if kind in ("extract", "redraw") and not prompt:
             return jsonify(error="Name the element to extract."), 400
     elif kind not in ("object", "scene", "collage") or not prompt:
         return jsonify(error="Describe what to make first."), 400
@@ -1677,6 +1840,11 @@ def layers_make():
         elif kind == "extract":
             name, _, desc = prompt.partition("|")
             payload, mime = extract_element(name.strip(), desc.strip(), refs[0]), "image/png"
+        elif kind == "redraw":
+            name, _, change = prompt.partition("|")
+            payload, mime = redraw_element(name.strip(), change.strip(), refs[0]), "image/png"
+        elif kind == "revise_all":
+            payload, mime = _jpeg(revise_whole(prompt, refs[0])), "image/jpeg"
         elif kind == "backdrop":
             raw = make_backdrop([n.strip() for n in prompt.split("|") if n.strip()], refs[0])
             payload, mime = _jpeg(raw), "image/jpeg"
