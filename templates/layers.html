@@ -214,6 +214,7 @@
       <button type="button" class="btn accent block" id="compBtn">Generate →</button>
       <p class="status" id="compStatus" role="status"></p>
       <p class="note" id="compNote" hidden></p>
+      <button type="button" class="btn line block" id="splitAgainBtn" hidden style="margin-top:10px">Split this picture into layers</button>
     </div>
 
     <div class="pane" data-pane="describe" hidden>
@@ -466,6 +467,7 @@
 (function () {
   const CW = 1024, PAD = 768, F = CW / PAD;
   const MAKE_URL = "{{ url_for('layers_make') }}";
+  const SPLIT_URL = "{{ url_for('layers_split') }}";
   const COMPOSE_URL = "{{ url_for('layers_compose') }}";
   const UNIFY_URL = "{{ url_for('layers_unify') }}";
   const STYLE_BLURBS = {{ style_descriptions|tojson }};
@@ -477,7 +479,7 @@
 
   const stage = $('stage');
   const ctx = stage.getContext('2d');
-  const state = { busy: '', overlay: { type: 'none', amt: 40 }, bg: { type: 'none', color: '#ffffff', img: null, label: '' }, objs: [], sel: null, nextId: 1, undo: [], redo: [], dirty: false, solo: false, unified: null, unifiedUse: false };
+  const state = { unsplit: null, lastSplitError: '', busy: '', overlay: { type: 'none', amt: 40 }, bg: { type: 'none', color: '#ffffff', img: null, label: '' }, objs: [], sel: null, nextId: 1, undo: [], redo: [], dirty: false, solo: false, unified: null, unifiedUse: false };
 
   const styleLabel = function (key) { return STYLE_LABELS[key] || key; };
   function curStyle() { const r = document.querySelector('input[name="cstyle"]:checked'); return r ? r.value : 'collage'; }
@@ -825,6 +827,7 @@
   }
   // The backdrop is a real layer at the bottom, so it can be selected, textured and faded like the rest.
   function setBackgroundImage(img, label) {
+    state.unsplit = null;
     state.objs = state.objs.filter(function (o) { return o.kind !== 'background'; });
     state.bg = { type: 'none', color: '#ffffff', img: null, label: '' };
     state.objs.unshift({ id: state.nextId++, name: label || 'Background', kind: 'background', img: img, w: img.width, h: img.height,
@@ -1126,6 +1129,57 @@
     return { id: state.nextId++, name: e.name, kind: 'object', img: img, w: img.width, h: img.height, x: x, y: y, scale: scale,
       rot: 0, opacity: 1, flip: false, visible: true, blend: 'source-over', edge: 'none', tex: 'none', texAmt: 50 };
   }
+  // Draw each planned element and the empty background from the whole picture, then swap them in.
+  // Returns true when the picture was split. The picture stays in place if anything essential fails.
+  async function splitPicture(imageSrc, plan, style, label, before, say, busy) {
+    const made = [], failed = []; let done = 0, stop = '', back = null, backErr = '';
+    const total = plan.length + 1;
+    const tasks = plan.map(function (e, i) { return { kind: 'extract', e: e, i: i }; }).concat([{ kind: 'backdrop' }]);
+    const names = plan.map(function (e) { return e.name; }).join('|');
+    const attempt = async function (body) {
+      for (let n = 0; n < 3; n++) {
+        try { return await postJson(MAKE_URL, body); }
+        catch (err) {
+          if (n === 2 || /daily limit|for today|declined|session/i.test(err.message)) throw err;
+          const slow = /rate limit|429|try again|too many/i.test(err.message);   // busy servers need a longer breather
+          await new Promise(function (r) { setTimeout(r, slow ? 8000 * (n + 1) : 1500); });
+        }
+      }
+    };
+    busy('Drawing the layers: 0 of ' + total + '…'); say('Drawing the layers: 0 of ' + total + '. This takes a minute or two.');
+    await runPool(tasks, 3, async function (t) {
+      if (stop) return;
+      try {
+        if (t.kind === 'extract') {
+          const res = await attempt({ kind: 'extract', prompt: t.e.name + '|' + t.e.desc, style: style, refs: [imageSrc] });
+          made[t.i] = { e: t.e, img: await loadImage(res.image) };
+        } else {
+          const res = await attempt({ kind: 'backdrop', prompt: names, style: style, refs: [imageSrc] });
+          back = await loadImage(res.image);
+        }
+      } catch (err) {
+        if (t.kind === 'extract') failed.push(t.e.name); else backErr = err.message;
+        if (/daily limit|for today/i.test(err.message)) stop = err.message;
+        if (!state.lastSplitError) state.lastSplitError = err.message;
+      }
+      done++; say('Drawing the layers: ' + done + ' of ' + total + '. This takes a minute or two.'); busy('Drawing the layers: ' + done + ' of ' + total + '…');
+    });
+    const ok = made.filter(Boolean);
+    if (!ok.length || !back) {
+      say(stop || ('Could not finish the layers (' + (state.lastSplitError || backErr || 'unknown error') + '). The picture is still there. Press "Split this picture into layers" to try again.'), true);
+      return false;
+    }
+    state.objs = []; setBackgroundImage(back, 'Background');
+    ok.forEach(function (r) { state.objs.push(placeExtracted(r.e, r.img)); });
+    state.sel = state.objs[state.objs.length - 1].id;
+    state.unsplit = null;
+    commit(before);
+    try { $('objList').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    say('Done: a background and ' + ok.length + ' layer' + (ok.length === 1 ? '' : 's') + (failed.length ? ' (could not draw: ' + failed.join(', ') + ')' : '') + '. Pick a layer in the list below to change its opacity, texture, blend and edge, or drag it on the canvas.');
+    return true;
+  }
+  function showSplitAgain() { $('splitAgainBtn').hidden = !state.unsplit; }
+
   $('compBtn').addEventListener('click', async function () {
     const btn = $('compBtn'), st = $('compStatus'), prompt = $('compPrompt').value.trim(), style = curStyle(), split = $('compSplit').checked;
     const say = function (t, bad) { st.className = 'status' + (bad ? ' bad' : ''); st.textContent = t; };
@@ -1133,7 +1187,7 @@
     if (!prompt) { say('Describe it first.', true); return; }
     if ((state.objs.length || state.bg.type !== 'none') && !confirm('This replaces your current collage. Continue? (Undo brings it back.)')) return;
     const before = snap(), label = btn.textContent;
-    btn.disabled = true; btn.textContent = 'Working…';
+    btn.disabled = true; btn.textContent = 'Working…'; $('splitAgainBtn').disabled = true; state.lastSplitError = '';
     try {
       say('Deciding how to express it, then painting the whole picture in ' + styleLabel(style) + '. This usually takes 20 to 60 seconds.');
       busy('Painting the whole picture…');
@@ -1141,55 +1195,35 @@
       if (j.direction) { $('compNote').hidden = false; $('compNote').textContent = 'Interpreted as: ' + j.direction; } else { $('compNote').hidden = true; }
       const whole = await loadImage(j.image);
       state.objs = []; setBackgroundImage(whole, prompt.slice(0, 60)); state.sel = null;
+      state.unsplit = { image: j.image, style: style, label: prompt.slice(0, 60) };
       refresh();
       const plan = j.elements || [];
-      if (split && plan.length) busy('Preview ready. Splitting it into layers…');
-      if (!split) { commit(before); say('Done.'); return; }
-      if (!plan.length) { commit(before); say('Done, but it could not be split into layers, so it is one picture. Try again for a layered version.'); return; }
-
-      // Each element and the empty background are separate requests; run a few at once.
-      const made = [], failed = []; let done = 0, stop = '', back = null, backErr = '';
-      const total = plan.length + 1;
-      const tasks = plan.map(function (e, i) { return { kind: 'extract', e: e, i: i }; }).concat([{ kind: 'backdrop' }]);
-      const names = plan.map(function (e) { return e.name; }).join('|');
-      const attempt = async function (body) {
-        for (let n = 0; n < 2; n++) {                       // one retry for a hiccup
-          try { return await postJson(MAKE_URL, body); }
-          catch (err) { if (n || /limit|declined|session/i.test(err.message)) throw err; }
-        }
-      };
-      await runPool(tasks, 4, async function (t) {
-        if (stop) return;
-        try {
-          if (t.kind === 'extract') {
-            const res = await attempt({ kind: 'extract', prompt: t.e.name + '|' + t.e.desc, style: style, refs: [j.image] });
-            made[t.i] = { e: t.e, img: await loadImage(res.image) };
-          } else {
-            const res = await attempt({ kind: 'backdrop', prompt: names, style: style, refs: [j.image] });
-            back = await loadImage(res.image);
-          }
-        } catch (err) {
-          if (t.kind === 'extract') failed.push(t.e.name); else backErr = err.message;
-          if (/limit/i.test(err.message)) stop = err.message;
-        }
-        done++; say('Drawing the layers: ' + done + ' of ' + total + '. This takes a minute or two.'); busy('Drawing the layers: ' + done + ' of ' + total + '…');
-      });
-      const ok = made.filter(Boolean);
-      if (!ok.length || !back) {
-        commit(before);
-        say(stop || (!back ? 'Could not draw the background (' + backErr + '), so it stays one picture.' : 'Could not draw the layers, so it stays one picture.'), true);
-        return;
-      }
-
-      state.objs = []; setBackgroundImage(back, 'Background');
-      ok.forEach(function (r) { state.objs.push(placeExtracted(r.e, r.img)); });
-      state.sel = state.objs[state.objs.length - 1].id;
-      commit(before);
-      try { $('objList').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
-      say('Done: a background and ' + ok.length + ' layer' + (ok.length === 1 ? '' : 's') + (failed.length ? ' (could not draw: ' + failed.join(', ') + ')' : '') + '. Pick a layer in the list below to change its opacity, texture, blend and edge, or drag it on the canvas.');
+      if (!split) { state.unsplit = null; commit(before); say('Done.'); return; }
+      if (!plan.length) { commit(before); say('Done, but it could not be split into layers, so it is one picture. Press "Split this picture into layers" to try again.', true); return; }
+      busy('Preview ready. Splitting it into layers…');
+      const ok = await splitPicture(j.image, plan, style, prompt, before, say, busy);
+      if (!ok) commit(before);
     } catch (err) {
       say(err.message, true);
-    } finally { state.busy = ''; refresh(); btn.disabled = false; btn.textContent = label; }
+    } finally { state.busy = ''; refresh(); btn.disabled = false; btn.textContent = label; $('splitAgainBtn').disabled = false; showSplitAgain(); }
+  });
+
+  // Retry on the picture that is already on the canvas, without painting a new one.
+  $('splitAgainBtn').addEventListener('click', async function () {
+    const u = state.unsplit; if (!u) return;
+    const btn = $('splitAgainBtn'), st = $('compStatus');
+    const say = function (t, bad) { st.className = 'status' + (bad ? ' bad' : ''); st.textContent = t; };
+    const busy = function (t) { state.busy = t; $('where').textContent = t; renderList(); };
+    const before = snap(); state.lastSplitError = '';
+    btn.disabled = true; $('compBtn').disabled = true;
+    try {
+      busy('Finding the separate elements…'); say('Finding the separate elements in the picture.');
+      const j = await postJson(SPLIT_URL, { image: u.image });
+      if (!(j.elements || []).length) { say('Could not find separate elements in this picture. Try making a new one.', true); return; }
+      busy('Splitting it into layers…');
+      await splitPicture(u.image, j.elements, u.style, u.label, before, say, busy);
+    } catch (err) { say(err.message, true); }
+    finally { state.busy = ''; refresh(); btn.disabled = false; $('compBtn').disabled = false; showSplitAgain(); }
   });
 
   // ---------- paper shapes ----------
@@ -1757,6 +1791,15 @@
 
   // ---------- saving ----------
   $('saveForm').addEventListener('submit', function (e) {
+    if (state.busy) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      alert('The layers are still being drawn. Please wait for the message under Generate to say "Done", or the piece would be saved as one flat picture.');
+      return;
+    }
+    if (state.unsplit && state.objs.length === 1 && state.objs[0].kind === 'background' && !confirm('This is still one picture, not separate layers. Save it anyway? (Press "Split this picture into layers" first if you want the layers.)')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      return;
+    }
     if (!state.objs.length && state.bg.type === 'none') {
       e.preventDefault(); e.stopImmediatePropagation();
       alert('Add a layer or a background first.');

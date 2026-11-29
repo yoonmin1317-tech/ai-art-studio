@@ -1508,6 +1508,16 @@ def layers_compose():
     return jsonify(image="data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii"), elements=elements, direction=direction)
 
 
+@app.route("/layers/split", methods=["POST"])
+def layers_split():
+    """Plan the separate elements of a picture that is already on the canvas."""
+    data = request.get_json(silent=True) or {}
+    refs = parse_refs([data.get("image")])
+    if not refs:
+        return jsonify(error="The picture to split is missing."), 400
+    return jsonify(elements=plan_layers(refs[0]))
+
+
 @app.route("/layers/make", methods=["POST"])
 def layers_make():
     """Make an object (transparent cut-out) or a full-page background scene
