@@ -796,6 +796,8 @@ def build_prompt(user_prompt: str, style: str) -> str:
     _, style_desc = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])
     if not style_desc:  # "Just my prompt": exactly what was typed
         return user_prompt
+    if style.startswith("collage"):  # collage styles are always the restrained, clean look unless asked otherwise
+        return build_collage_prompt(user_prompt, style, "", "clean")
     text = f"{user_prompt}. {style_desc}. Include only what the description names: do not add people, buildings or scenery it does not mention."
     # The anti-glossy-AI-look guidance only makes sense for photos of people;
     # it fights against what anime/pixel/cartoon/etc. styles are going for.
@@ -1066,7 +1068,11 @@ def generate():
         return blocked
 
     try:
-        image_bytes = generate_image(prompt, style)
+        if style.startswith("collage"):
+            direction = art_direction(prompt, style)
+            image_bytes = generate_image(prompt, style, compose_prompt(prompt, style, direction, "clean"))
+        else:
+            image_bytes = generate_image(prompt, style)
     except Exception as exc:  # noqa: BLE001
         flash(f"Could not generate image: {exc}", "error")
         return redirect(url_for("create_page"))
@@ -1278,6 +1284,16 @@ def cut_out_photo(photo: bytes) -> bytes:
 
 
 DENSITIES = ("clean", "balanced", "rich")
+CLEAN_FLAVOR = {
+    "collage_flat": "flat hand-cut shapes of solid colour paper",
+    "collage_botanical": "a few pressed leaves or a single flower bloom",
+    "collage_newsprint": "a scrap of newsprint and a halftone patch, in black and white",
+    "collage_surreal": "one surreal shift of scale, in muted sepia and teal",
+    "collage_pop": "bold flat neon colour and a small Ben-Day dot patch",
+    "collage_space": "midnight blue paper with a few stars and one planet",
+    "collage_zine": "high-contrast xerox texture and one strip of tape",
+    "collage_scrapbook": "soft pastel paper and one strip of washi tape",
+}
 CLEAN_COLLAGE_LOOK = (
     "a refined, clean image of a single clear subject with generous negative space, and only subtle hints "
     "of paper collage: a torn or cut paper edge, one layered paper shape, a small halftone patch and fine paper grain"
@@ -1303,18 +1319,17 @@ DENSITY_LAYOUT = {
 def build_collage_prompt(user_prompt: str, style: str = "collage", direction: str = "", density: str = "clean") -> str:
     density = density if density in DENSITIES else "clean"
     look = ART_STYLES.get(style, ART_STYLES["collage"])[1] or ART_STYLES["collage"][1]
-    if density == "clean" and style == "collage":
-        look = CLEAN_COLLAGE_LOOK
-    elif density == "clean":
-        look += ". Use the style with restraint, as subtle touches"
+    if density == "clean":
+        look = CLEAN_COLLAGE_LOOK + (f"; flavour: {CLEAN_FLAVOR[style]}" if style in CLEAN_FLAVOR else "")
     idea = f"A finished collage-style image of: {user_prompt}."
     if direction:
         idea += f" Art direction: {direction}"
     return (
         f"{idea} Style: {look}. {DENSITY_LAYOUT[density]} The idea decides the colours, lighting and "
         "backdrop, so follow the art direction rather than any stock look, and avoid stock motifs (sun "
-        "discs, swirling ribbons, halftone clouds) unless the idea calls for them. People, faces and hands "
-        "are welcome, but none may be a recognizable real person. Tasteful and suitable for all ages: "
+        "discs, swirling ribbons, halftone clouds) unless the idea calls for them. If the idea is abstract "
+        "(an emotion or concept), the picture is an abstract composition with no literal objects or "
+        "figures associated with the word. Any person shown must not be a recognizable real person. Tasteful and suitable for all ages: "
         "nothing erotic, sensual or suggestive, and no close-ups of lips or mouths. No text or watermarks."
     )
 
@@ -1374,7 +1389,7 @@ _BACKDROPS = [
     "a vast starless sky of crumpled paper",
 ]
 DIRECTOR_COUNT = {
-    "clean": "at most two quiet supporting elements (or none), lots of calm empty space and a restrained palette of two or three colours, with the collage character coming only from subtle hints such as a torn paper edge or one layered paper shape",
+    "clean": "at most two quiet supporting forms (or none), lots of calm empty space and a restrained palette of two or three colours, with the collage character coming only from subtle hints such as a torn paper edge or one layered paper shape",
     "balanced": "two or three supporting elements that carry the feeling, with real breathing room",
     "rich": "three to five supporting elements that carry the feeling",
 }
@@ -1382,27 +1397,32 @@ DIRECTOR_MODELS = ["gpt-4.1", "gpt-4.1-mini", "gpt-4o"]
 
 
 def art_direction(user_prompt: str, style: str, mood: str = "", density: str = "clean") -> str:
-    """A short art direction that turns the idea (often a single abstract word such
-    as "emotion") into one concrete, felt image. Returns "" if it cannot be made."""
+    """A short art direction for the idea. Concrete ideas (a tree, a city) are depicted plainly;
+    abstract ones (an emotion, a concept) become abstract compositions, never the literal objects
+    associated with the word. Returns "" if it cannot be made."""
     label = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[0]
     ask = (
         f'You are the art director for a {label} artwork. The client\'s idea is: "{user_prompt}".'
         + (f' The feeling to aim for: "{mood}".' if mood else "")
-        + " Write a concise art direction (60 to 90 words) for ONE image. If the idea is abstract (an "
-        "emotion, a concept, a single word), choose one specific, felt interpretation and express it "
-        "through concrete visual metaphor rather than generic scenery. Say: the central image or figure "
-        "(faces, hands and bodies are welcome for emotions), " + DIRECTOR_COUNT.get(density, DIRECTOR_COUNT["clean"]) + ", "
-        "the colour palette and lighting that fit the mood (not necessarily bright or cheerful), "
-        "and the composition and scale. Keep it tasteful and suitable for all ages: nothing erotic, "
-        "sensual, suggestive or sexualized (no close-ups of lips, mouths or tongues, no bare bodies, no "
-        "pleasure or desire imagery), and no gore. Do not name artists or real people, and do not mention "
-        "text. Reply with the direction only."
+        + " First decide whether the idea is CONCRETE (a tree, a city, a person, an animal) or ABSTRACT (an "
+        "emotion, a concept, a state of mind). If it is concrete, describe it plainly and beautifully. If it is "
+        "ABSTRACT, the artwork must be an abstract composition: express the idea through shape, colour, "
+        "texture, rhythm, scale, tension, space and the structure of torn and layered paper, with no literal "
+        "objects and no figures. Do NOT depict the literal things associated with the word: for addiction, "
+        "no pills, bottles, syringes, drinks, cigarettes or reaching hands; for love, no hearts, roses or "
+        "couples; for anger, no fists or explosions; for loneliness, no lone person on a bench. A viewer should "
+        "feel the idea without recognizing any symbol. Say: the dominant form and how the pieces relate, "
+        + DIRECTOR_COUNT.get(density, DIRECTOR_COUNT["clean"]) + ", the colour palette and lighting that fit "
+        "the mood (not necessarily bright or cheerful), and the composition and scale. Keep it tasteful and "
+        "suitable for all ages: nothing erotic, sensual or suggestive, no bare bodies, and no gore. Do not "
+        "name artists or real people, and do not mention text. 60 to 90 words. Do not state whether the idea is concrete "
+        "or abstract. Reply with the direction only."
     )
     # Every picture starts from a different palette and backdrop so they do not all look alike.
     ask += (
         f" Starting point for variety (adapt or ignore it if the mood demands): palette of {random.choice(_PALETTES)}; "
-        f"backdrop of {random.choice(_BACKDROPS_CLEAN if density == 'clean' else _BACKDROPS)}. Do not fall back on stock motifs such as a big sun disc, swirling "
-        "ribbons or halftone clouds unless the idea truly calls for them."
+        f"backdrop of {random.choice(_BACKDROPS_CLEAN if density == 'clean' else _BACKDROPS)}. Do not fall back "
+        "on stock motifs such as a big sun disc, swirling ribbons or halftone clouds unless the idea truly calls for them."
     )
     client = get_client()
     for model in DIRECTOR_MODELS:
