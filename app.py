@@ -1289,7 +1289,8 @@ def build_collage_prompt(user_prompt: str, style: str = "collage", direction: st
         "ignore the style's default palette wherever it does not fit the feeling. One cohesive, "
         "richly layered composition that fills the whole frame, with a strong focal point and several "
         "distinct elements that carry the idea, not generic scenery. People, faces and hands are "
-        "welcome, but none may be a recognizable real person. No text or watermarks."
+        "welcome, but none may be a recognizable real person. Tasteful and suitable for all ages: "
+        "nothing erotic, sensual or suggestive, and no close-ups of lips or mouths. No text or watermarks."
     )
 
 
@@ -1346,8 +1347,10 @@ def art_direction(user_prompt: str, style: str, mood: str = "") -> str:
         "through concrete visual metaphor rather than generic scenery. Say: the central image or figure "
         "(faces, hands and bodies are welcome for emotions), three to five supporting elements that carry "
         "the feeling, the colour palette and lighting that fit the mood (not necessarily bright or cheerful), "
-        "and the composition and scale. Do not name artists or real people, and do not mention text. "
-        "Reply with the direction only."
+        "and the composition and scale. Keep it tasteful and suitable for all ages: nothing erotic, "
+        "sensual, suggestive or sexualized (no close-ups of lips, mouths or tongues, no bare bodies, no "
+        "pleasure or desire imagery), and no gore. Do not name artists or real people, and do not mention "
+        "text. Reply with the direction only."
     )
     client = get_client()
     for model in DIRECTOR_MODELS:
@@ -1370,7 +1373,7 @@ def compose_prompt(user_prompt: str, style: str, direction: str = "") -> str:
         return text
     if direction:
         text = f"{user_prompt}. Art direction: {direction} {text[len(user_prompt) + 2:]}"
-    return f"{text} One cohesive composition that fills the whole frame."
+    return f"{text} One cohesive composition that fills the whole frame. Tasteful and suitable for all ages: nothing erotic or suggestive."
 
 
 def plan_layers(image_bytes: bytes) -> list:
