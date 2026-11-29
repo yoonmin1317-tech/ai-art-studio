@@ -207,10 +207,13 @@
     <div class="pane" data-pane="compose">
       <label class="label" for="compPrompt">What do you want to see?</label>
       <textarea class="textarea" id="compPrompt" rows="2" placeholder="city" maxlength="400"></textarea>
+      <label class="label" for="compMood">A feeling to aim for <small>(optional)</small></label>
+      <input class="input" type="text" id="compMood" maxlength="80" placeholder="lonely, joyful, restless, tender…" style="margin-bottom:16px">
       <label class="check"><input type="checkbox" id="compSplit" checked> Split into layers</label>
       <p class="note" style="margin:-6px 0 14px">Paints the whole picture in the style above, then redraws the background and each element on its own layer so you can move, resize and edit them. It takes a couple of minutes and uses one generation for the picture plus one for each layer.</p>
       <button type="button" class="btn accent block" id="compBtn">Generate →</button>
       <p class="status" id="compStatus" role="status"></p>
+      <p class="note" id="compNote" hidden></p>
     </div>
 
     <div class="pane" data-pane="describe" hidden>
@@ -1132,9 +1135,10 @@
     const before = snap(), label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Working…';
     try {
-      say('Painting the whole picture in ' + styleLabel(style) + '. This usually takes 10 to 40 seconds.');
+      say('Deciding how to express it, then painting the whole picture in ' + styleLabel(style) + '. This usually takes 20 to 60 seconds.');
       busy('Painting the whole picture…');
-      const j = await postJson(COMPOSE_URL, { prompt: prompt, style: style, split: split });
+      const j = await postJson(COMPOSE_URL, { prompt: prompt, style: style, split: split, mood: $('compMood').value.trim() });
+      if (j.direction) { $('compNote').hidden = false; $('compNote').textContent = 'Interpreted as: ' + j.direction; } else { $('compNote').hidden = true; }
       const whole = await loadImage(j.image);
       state.objs = []; setBackgroundImage(whole, prompt.slice(0, 60)); state.sel = null;
       refresh();

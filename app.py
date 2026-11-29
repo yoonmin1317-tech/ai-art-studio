@@ -1279,14 +1279,17 @@ def cut_out_photo(photo: bytes) -> bytes:
     return _isolated(base, [photo], "a cut-out")
 
 
-def build_collage_prompt(user_prompt: str, style: str = "collage") -> str:
+def build_collage_prompt(user_prompt: str, style: str = "collage", direction: str = "") -> str:
     look = ART_STYLES.get(style, ART_STYLES["collage"])[1] or ART_STYLES["collage"][1]
+    idea = f"A finished collage expressing: {user_prompt}."
+    if direction:
+        idea += f" Art direction: {direction}"
     return (
-        f"A finished collage of: {user_prompt}. {look}. "
-        "One cohesive, dense, richly layered composition that fills the whole frame, with many "
-        "varied elements (at least five distinct objects) at different scales, and a clear "
-        "foreground, middle ground and sky or backdrop. Original artwork; no recognizable "
-        "real people. No text or watermarks."
+        f"{idea} Style: {look}. The mood of the idea decides the colours and lighting, so "
+        "ignore the style's default palette wherever it does not fit the feeling. One cohesive, "
+        "richly layered composition that fills the whole frame, with a strong focal point and several "
+        "distinct elements that carry the idea, not generic scenery. People, faces and hands are "
+        "welcome, but none may be a recognizable real person. No text or watermarks."
     )
 
 
@@ -1328,13 +1331,45 @@ PLANNER_MODELS = ["gpt-5.5", "gpt-4.1", "gpt-4.1-mini", "gpt-4o"]  # strongest f
 MAX_ELEMENTS = 5
 
 
-def compose_prompt(user_prompt: str, style: str) -> str:
+DIRECTOR_MODELS = ["gpt-4.1", "gpt-4.1-mini", "gpt-4o"]
+
+
+def art_direction(user_prompt: str, style: str, mood: str = "") -> str:
+    """A short art direction that turns the idea (often a single abstract word such
+    as "emotion") into one concrete, felt image. Returns "" if it cannot be made."""
+    label = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[0]
+    ask = (
+        f'You are the art director for a {label} artwork. The client\'s idea is: "{user_prompt}".'
+        + (f' The feeling to aim for: "{mood}".' if mood else "")
+        + " Write a concise art direction (60 to 90 words) for ONE image. If the idea is abstract (an "
+        "emotion, a concept, a single word), choose one specific, felt interpretation and express it "
+        "through concrete visual metaphor rather than generic scenery. Say: the central image or figure "
+        "(faces, hands and bodies are welcome for emotions), three to five supporting elements that carry "
+        "the feeling, the colour palette and lighting that fit the mood (not necessarily bright or cheerful), "
+        "and the composition and scale. Do not name artists or real people, and do not mention text. "
+        "Reply with the direction only."
+    )
+    client = get_client()
+    for model in DIRECTOR_MODELS:
+        try:
+            resp = client.chat.completions.create(model=model, messages=[{"role": "user", "content": ask}])
+            text = " ".join((resp.choices[0].message.content or "").split())
+            if text:
+                return text[:900]
+        except Exception as exc:  # noqa: BLE001
+            app.logger.warning("Art direction failed on %s: %s", model, exc)
+    return ""
+
+
+def compose_prompt(user_prompt: str, style: str, direction: str = "") -> str:
     """One whole, cohesive picture to split into layers afterwards."""
     if style.startswith("collage"):
-        return build_collage_prompt(user_prompt, style)
+        return build_collage_prompt(user_prompt, style, direction)
     text = build_prompt(user_prompt, style)
     if style == "auto":
         return text
+    if direction:
+        text = f"{user_prompt}. Art direction: {direction} {text[len(user_prompt) + 2:]}"
     return f"{text} One cohesive composition that fills the whole frame."
 
 
@@ -1448,6 +1483,7 @@ def layers_compose():
     prompt = " ".join(str(data.get("prompt", "")).split())[:400]
     style = data.get("style") if data.get("style") in ART_STYLES else DEFAULT_STYLE
     split = bool(data.get("split", True))
+    mood = " ".join(str(data.get("mood", "")).split())[:80]
     if not prompt:
         return jsonify(error="Describe what to make first."), 400
     try:
@@ -1456,8 +1492,9 @@ def layers_compose():
         return jsonify(error=f"Could not check the daily usage limit: {exc}"), 503
     if message:
         return jsonify(error=message), 429
+    direction = art_direction(prompt, style, mood) if style != "auto" else ""
     try:
-        raw = generate_image(prompt, style, compose_prompt(prompt, style))
+        raw = generate_image(prompt, style, compose_prompt(prompt, style, direction))
     except Exception as exc:  # noqa: BLE001
         return jsonify(error=str(exc)), 502
     try:
@@ -1468,7 +1505,7 @@ def layers_compose():
     pic = Image.open(io.BytesIO(raw)).convert("RGB")
     buf = io.BytesIO()
     pic.save(buf, format="JPEG", quality=90)
-    return jsonify(image="data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii"), elements=elements)
+    return jsonify(image="data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii"), elements=elements, direction=direction)
 
 
 @app.route("/layers/make", methods=["POST"])
