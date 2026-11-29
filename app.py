@@ -1316,7 +1316,19 @@ DENSITY_LAYOUT = {
 }
 
 
-def build_collage_prompt(user_prompt: str, style: str = "collage", direction: str = "", density: str = "clean") -> str:
+MEANING_PROMPT = {
+    "symbolic": (
+        "If the idea is abstract (an emotion or concept), express it through one simple symbolic form as in the art "
+        "direction, never the literal objects associated with the word."
+    ),
+    "abstract": (
+        "If the idea is abstract (an emotion or concept), the picture is an abstract composition with no literal "
+        "objects, symbols or figures associated with the word."
+    ),
+}
+
+
+def build_collage_prompt(user_prompt: str, style: str = "collage", direction: str = "", density: str = "clean", meaning: str = "symbolic") -> str:
     density = density if density in DENSITIES else "clean"
     look = ART_STYLES.get(style, ART_STYLES["collage"])[1] or ART_STYLES["collage"][1]
     if density == "clean":
@@ -1327,9 +1339,9 @@ def build_collage_prompt(user_prompt: str, style: str = "collage", direction: st
     return (
         f"{idea} Style: {look}. {DENSITY_LAYOUT[density]} The idea decides the colours, lighting and "
         "backdrop, so follow the art direction rather than any stock look, and avoid stock motifs (sun "
-        "discs, swirling ribbons, halftone clouds) unless the idea calls for them. If the idea is abstract "
-        "(an emotion or concept), the picture is an abstract composition with no literal objects or "
-        "figures associated with the word. Any person shown must not be a recognizable real person. Tasteful and suitable for all ages: "
+        "discs, swirling ribbons, halftone clouds) unless the idea calls for them. "
+        + MEANING_PROMPT.get(meaning, MEANING_PROMPT["symbolic"]) +
+        " Any person shown must not be a recognizable real person. Tasteful and suitable for all ages: "
         "nothing erotic, sensual or suggestive, and no close-ups of lips or mouths. No text or watermarks."
     )
 
@@ -1396,7 +1408,29 @@ DIRECTOR_COUNT = {
 DIRECTOR_MODELS = ["gpt-4.1", "gpt-4.1-mini", "gpt-4o"]
 
 
-def art_direction(user_prompt: str, style: str, mood: str = "", density: str = "clean") -> str:
+MEANINGS = ("symbolic", "abstract")
+MEANING_RULES = {
+    "symbolic": (
+        "If it is ABSTRACT, the artwork is SEMI-ABSTRACT: choose ONE simple, universal symbolic form that "
+        "suggests the idea (for example a loop or spiral that never ends, a chain or knot of paper links, a "
+        "hollow or cracked vessel, a staircase leading nowhere, a door left ajar, a tide pulling out, a tangled "
+        "thread, a tower of stacked shapes), built from simplified torn and cut paper shapes, with colour, space "
+        "and composition adding the feeling. It must be a symbol, never the literal objects tied to the word: for "
+        "addiction no pills, bottles, syringes, drinks or cigarettes; for love no hearts, roses or couples; for "
+        "anger no fists or explosions. A small simplified figure is allowed only if essential, and never holding "
+        "or reaching for such objects. A viewer should sense the idea from the symbol and the mood."
+    ),
+    "abstract": (
+        "If it is ABSTRACT, the artwork must be a fully abstract composition: express the idea through shape, "
+        "colour, texture, rhythm, scale, tension, space and the structure of torn and layered paper, with no "
+        "literal objects, no symbols and no figures. Do NOT depict the literal things associated with the word "
+        "(for addiction no pills, bottles, syringes, drinks, cigarettes or reaching hands; for love no hearts, "
+        "roses or couples). A viewer should feel the idea without recognizing any symbol."
+    ),
+}
+
+
+def art_direction(user_prompt: str, style: str, mood: str = "", density: str = "clean", meaning: str = "symbolic") -> str:
     """A short art direction for the idea. Concrete ideas (a tree, a city) are depicted plainly;
     abstract ones (an emotion, a concept) become abstract compositions, never the literal objects
     associated with the word. Returns "" if it cannot be made."""
@@ -1405,13 +1439,9 @@ def art_direction(user_prompt: str, style: str, mood: str = "", density: str = "
         f'You are the art director for a {label} artwork. The client\'s idea is: "{user_prompt}".'
         + (f' The feeling to aim for: "{mood}".' if mood else "")
         + " First decide whether the idea is CONCRETE (a tree, a city, a person, an animal) or ABSTRACT (an "
-        "emotion, a concept, a state of mind). If it is concrete, describe it plainly and beautifully. If it is "
-        "ABSTRACT, the artwork must be an abstract composition: express the idea through shape, colour, "
-        "texture, rhythm, scale, tension, space and the structure of torn and layered paper, with no literal "
-        "objects and no figures. Do NOT depict the literal things associated with the word: for addiction, "
-        "no pills, bottles, syringes, drinks, cigarettes or reaching hands; for love, no hearts, roses or "
-        "couples; for anger, no fists or explosions; for loneliness, no lone person on a bench. A viewer should "
-        "feel the idea without recognizing any symbol. Say: the dominant form and how the pieces relate, "
+        "emotion, a concept, a state of mind). If it is concrete, describe it plainly and beautifully. "
+        + MEANING_RULES.get(meaning, MEANING_RULES["symbolic"])
+        + " Say: the dominant form and how the pieces relate, "
         + DIRECTOR_COUNT.get(density, DIRECTOR_COUNT["clean"]) + ", the colour palette and lighting that fit "
         "the mood (not necessarily bright or cheerful), and the composition and scale. Keep it tasteful and "
         "suitable for all ages: nothing erotic, sensual or suggestive, no bare bodies, and no gore. Do not "
@@ -1436,10 +1466,10 @@ def art_direction(user_prompt: str, style: str, mood: str = "", density: str = "
     return ""
 
 
-def compose_prompt(user_prompt: str, style: str, direction: str = "", density: str = "clean") -> str:
+def compose_prompt(user_prompt: str, style: str, direction: str = "", density: str = "clean", meaning: str = "symbolic") -> str:
     """One whole, cohesive picture to split into layers afterwards."""
     if style.startswith("collage"):
-        return build_collage_prompt(user_prompt, style, direction, density)
+        return build_collage_prompt(user_prompt, style, direction, density, meaning)
     text = build_prompt(user_prompt, style)
     if style == "auto":
         return text
@@ -1565,6 +1595,7 @@ def layers_compose():
     split = bool(data.get("split", True))
     mood = " ".join(str(data.get("mood", "")).split())[:80]
     density = data.get("density") if data.get("density") in DENSITIES else "clean"
+    meaning = data.get("meaning") if data.get("meaning") in MEANINGS else "symbolic"
     if not prompt:
         return jsonify(error="Describe what to make first."), 400
     try:
@@ -1573,9 +1604,9 @@ def layers_compose():
         return jsonify(error=f"Could not check the daily usage limit: {exc}"), 503
     if message:
         return jsonify(error=message), 429
-    direction = art_direction(prompt, style, mood, density) if style != "auto" else ""
+    direction = art_direction(prompt, style, mood, density, meaning) if style != "auto" else ""
     try:
-        raw = generate_image(prompt, style, compose_prompt(prompt, style, direction, density))
+        raw = generate_image(prompt, style, compose_prompt(prompt, style, direction, density, meaning))
     except Exception as exc:  # noqa: BLE001
         return jsonify(error=str(exc)), 502
     try:

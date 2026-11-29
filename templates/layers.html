@@ -214,6 +214,12 @@
         <label class="chip"><input type="radio" name="cdensity" value="rich"><span>Full</span></label>
       </div>
       <p class="note" style="margin:-8px 0 16px" id="densityNote">Clean: one clear subject with plenty of space and only small hints of cut paper.</p>
+      <label class="label">For ideas like feelings</label>
+      <div class="chips" style="margin-bottom:6px">
+        <label class="chip"><input type="radio" name="cmeaning" value="symbolic" checked><span>Symbolic</span></label>
+        <label class="chip"><input type="radio" name="cmeaning" value="abstract"><span>Fully abstract</span></label>
+      </div>
+      <p class="note" style="margin:0 0 16px" id="meaningNote">Symbolic: one simple symbol (a loop, a chain, a cracked bowl, a door ajar) instead of literal objects.</p>
       <label class="label" for="compMood">A feeling to aim for <small>(optional)</small></label>
       <input class="input" type="text" id="compMood" maxlength="80" placeholder="lonely, joyful, restless, tender…" style="margin-bottom:16px">
       <label class="check"><input type="checkbox" id="compSplit" checked> Split into layers</label>
@@ -1189,6 +1195,8 @@
 
   const DENSITY_NOTES = { clean: 'Clean: one clear subject with plenty of space and only small hints of cut paper.', balanced: 'Balanced: a main subject with a few supporting pieces and room to breathe.', rich: 'Full: a dense, richly layered collage with many elements.' };
   document.querySelectorAll('input[name="cdensity"]').forEach(function (r) { r.addEventListener('change', function () { $('densityNote').textContent = DENSITY_NOTES[r.value]; }); });
+  const MEANING_NOTES = { symbolic: 'Symbolic: one simple symbol (a loop, a chain, a cracked bowl, a door ajar) instead of literal objects.', abstract: 'Fully abstract: only shape, colour, texture and space, with no symbols or figures.' };
+  document.querySelectorAll('input[name="cmeaning"]').forEach(function (r) { r.addEventListener('change', function () { $('meaningNote').textContent = MEANING_NOTES[r.value]; }); });
   $('compBtn').addEventListener('click', async function () {
     const btn = $('compBtn'), st = $('compStatus'), prompt = $('compPrompt').value.trim(), style = curStyle(), split = $('compSplit').checked;
     const say = function (t, bad) { st.className = 'status' + (bad ? ' bad' : ''); st.textContent = t; };
@@ -1200,7 +1208,7 @@
     try {
       say('Deciding how to express it, then painting the whole picture in ' + styleLabel(style) + '. This usually takes 20 to 60 seconds.');
       busy('Painting the whole picture…');
-      const j = await postJson(COMPOSE_URL, { prompt: prompt, style: style, split: split, mood: $('compMood').value.trim(), density: (document.querySelector('input[name="cdensity"]:checked') || { value: 'clean' }).value });
+      const j = await postJson(COMPOSE_URL, { prompt: prompt, style: style, split: split, mood: $('compMood').value.trim(), density: (document.querySelector('input[name="cdensity"]:checked') || { value: 'clean' }).value, meaning: (document.querySelector('input[name="cmeaning"]:checked') || { value: 'symbolic' }).value });
       if (j.direction) { $('compNote').hidden = false; $('compNote').textContent = 'Interpreted as: ' + j.direction; } else { $('compNote').hidden = true; }
       const whole = await loadImage(j.image);
       state.objs = []; setBackgroundImage(whole, prompt.slice(0, 60)); state.sel = null;
