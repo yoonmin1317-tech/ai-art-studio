@@ -1277,18 +1277,44 @@ def cut_out_photo(photo: bytes) -> bytes:
     return _isolated(base, [photo], "a cut-out")
 
 
-def build_collage_prompt(user_prompt: str, style: str = "collage", direction: str = "") -> str:
+DENSITIES = ("clean", "balanced", "rich")
+CLEAN_COLLAGE_LOOK = (
+    "a refined, clean image of a single clear subject with generous negative space, and only subtle hints "
+    "of paper collage: a torn or cut paper edge, one layered paper shape, a small halftone patch and fine paper grain"
+)
+DENSITY_LAYOUT = {
+    "clean": (
+        "Calm and uncluttered: one clear focal subject with generous empty space around it and at most three "
+        "distinct elements. The collage character comes only from a few subtle hints (a torn or cut paper edge, "
+        "a single layered paper shape, a small halftone patch, light paper grain). A clean, harmonious image, "
+        "not a busy montage."
+    ),
+    "balanced": (
+        "A balanced composition: one clear focal subject, a few supporting elements and real breathing room "
+        "around them."
+    ),
+    "rich": (
+        "One cohesive, dense, richly layered composition that fills the whole frame, with a strong focal point "
+        "and several distinct elements."
+    ),
+}
+
+
+def build_collage_prompt(user_prompt: str, style: str = "collage", direction: str = "", density: str = "clean") -> str:
+    density = density if density in DENSITIES else "clean"
     look = ART_STYLES.get(style, ART_STYLES["collage"])[1] or ART_STYLES["collage"][1]
-    idea = f"A finished collage expressing: {user_prompt}."
+    if density == "clean" and style == "collage":
+        look = CLEAN_COLLAGE_LOOK
+    elif density == "clean":
+        look += ". Use the style with restraint, as subtle touches"
+    idea = f"A finished collage-style image of: {user_prompt}."
     if direction:
         idea += f" Art direction: {direction}"
     return (
-        f"{idea} Style: {look}. The idea decides the colours, lighting and backdrop, so follow the art "
-        "direction rather than any stock look, and avoid stock motifs (sun discs, swirling ribbons, "
-        "halftone clouds) unless the idea calls for them. One cohesive, "
-        "richly layered composition that fills the whole frame, with a strong focal point and several "
-        "distinct elements that carry the idea, not generic scenery. People, faces and hands are "
-        "welcome, but none may be a recognizable real person. Tasteful and suitable for all ages: "
+        f"{idea} Style: {look}. {DENSITY_LAYOUT[density]} The idea decides the colours, lighting and "
+        "backdrop, so follow the art direction rather than any stock look, and avoid stock motifs (sun "
+        "discs, swirling ribbons, halftone clouds) unless the idea calls for them. People, faces and hands "
+        "are welcome, but none may be a recognizable real person. Tasteful and suitable for all ages: "
         "nothing erotic, sensual or suggestive, and no close-ups of lips or mouths. No text or watermarks."
     )
 
@@ -1337,16 +1363,25 @@ _PALETTES = [
     "emerald, gold and black", "pale grey, pastel pink and a single cobalt blue", "rust, mustard and forest green",
     "teal, magenta and ivory", "sepia, cream and oxblood", "turquoise, tangerine and navy",
 ]
+_BACKDROPS_CLEAN = [
+    "a soft gradient of painted paper", "a plain textured wall", "a calm open field", "soft mist", "still water",
+    "an empty horizon", "a single flat colour field with a faint paper grain", "a quiet forest edge",
+]
 _BACKDROPS = [
     "a night street seen through rain", "a patterned wallpaper room with a torn corner", "a wide empty field under heavy weather",
     "an old map and ledger paper surface", "an ocean or shoreline", "a dark theatre stage", "layered painted colour fields with no scenery",
     "a rooftop skyline at dusk", "a forest of cut paper trees", "a plain studio wall with a single window", "a dense crowd of faint figures",
     "a vast starless sky of crumpled paper",
 ]
+DIRECTOR_COUNT = {
+    "clean": "at most two quiet supporting elements (or none), lots of calm empty space and a restrained palette of two or three colours, with the collage character coming only from subtle hints such as a torn paper edge or one layered paper shape",
+    "balanced": "two or three supporting elements that carry the feeling, with real breathing room",
+    "rich": "three to five supporting elements that carry the feeling",
+}
 DIRECTOR_MODELS = ["gpt-4.1", "gpt-4.1-mini", "gpt-4o"]
 
 
-def art_direction(user_prompt: str, style: str, mood: str = "") -> str:
+def art_direction(user_prompt: str, style: str, mood: str = "", density: str = "clean") -> str:
     """A short art direction that turns the idea (often a single abstract word such
     as "emotion") into one concrete, felt image. Returns "" if it cannot be made."""
     label = ART_STYLES.get(style, ART_STYLES[DEFAULT_STYLE])[0]
@@ -1356,8 +1391,8 @@ def art_direction(user_prompt: str, style: str, mood: str = "") -> str:
         + " Write a concise art direction (60 to 90 words) for ONE image. If the idea is abstract (an "
         "emotion, a concept, a single word), choose one specific, felt interpretation and express it "
         "through concrete visual metaphor rather than generic scenery. Say: the central image or figure "
-        "(faces, hands and bodies are welcome for emotions), three to five supporting elements that carry "
-        "the feeling, the colour palette and lighting that fit the mood (not necessarily bright or cheerful), "
+        "(faces, hands and bodies are welcome for emotions), " + DIRECTOR_COUNT.get(density, DIRECTOR_COUNT["clean"]) + ", "
+        "the colour palette and lighting that fit the mood (not necessarily bright or cheerful), "
         "and the composition and scale. Keep it tasteful and suitable for all ages: nothing erotic, "
         "sensual, suggestive or sexualized (no close-ups of lips, mouths or tongues, no bare bodies, no "
         "pleasure or desire imagery), and no gore. Do not name artists or real people, and do not mention "
@@ -1366,7 +1401,7 @@ def art_direction(user_prompt: str, style: str, mood: str = "") -> str:
     # Every picture starts from a different palette and backdrop so they do not all look alike.
     ask += (
         f" Starting point for variety (adapt or ignore it if the mood demands): palette of {random.choice(_PALETTES)}; "
-        f"backdrop of {random.choice(_BACKDROPS)}. Do not fall back on stock motifs such as a big sun disc, swirling "
+        f"backdrop of {random.choice(_BACKDROPS_CLEAN if density == 'clean' else _BACKDROPS)}. Do not fall back on stock motifs such as a big sun disc, swirling "
         "ribbons or halftone clouds unless the idea truly calls for them."
     )
     client = get_client()
@@ -1381,16 +1416,21 @@ def art_direction(user_prompt: str, style: str, mood: str = "") -> str:
     return ""
 
 
-def compose_prompt(user_prompt: str, style: str, direction: str = "") -> str:
+def compose_prompt(user_prompt: str, style: str, direction: str = "", density: str = "clean") -> str:
     """One whole, cohesive picture to split into layers afterwards."""
     if style.startswith("collage"):
-        return build_collage_prompt(user_prompt, style, direction)
+        return build_collage_prompt(user_prompt, style, direction, density)
     text = build_prompt(user_prompt, style)
     if style == "auto":
         return text
     if direction:
         text = f"{user_prompt}. Art direction: {direction} {text[len(user_prompt) + 2:]}"
-    return f"{text} One cohesive composition that fills the whole frame. Tasteful and suitable for all ages: nothing erotic or suggestive."
+    layout = {
+        "clean": "Calm and uncluttered: one clear focal subject with generous empty space.",
+        "balanced": "One clear focal subject with a few supporting elements and some breathing room.",
+        "rich": "One cohesive composition that fills the whole frame.",
+    }[density if density in DENSITIES else "clean"]
+    return f"{text} {layout} Tasteful and suitable for all ages: nothing erotic or suggestive."
 
 
 def plan_layers(image_bytes: bytes) -> list:
@@ -1504,6 +1544,7 @@ def layers_compose():
     style = data.get("style") if data.get("style") in ART_STYLES else DEFAULT_STYLE
     split = bool(data.get("split", True))
     mood = " ".join(str(data.get("mood", "")).split())[:80]
+    density = data.get("density") if data.get("density") in DENSITIES else "clean"
     if not prompt:
         return jsonify(error="Describe what to make first."), 400
     try:
@@ -1512,9 +1553,9 @@ def layers_compose():
         return jsonify(error=f"Could not check the daily usage limit: {exc}"), 503
     if message:
         return jsonify(error=message), 429
-    direction = art_direction(prompt, style, mood) if style != "auto" else ""
+    direction = art_direction(prompt, style, mood, density) if style != "auto" else ""
     try:
-        raw = generate_image(prompt, style, compose_prompt(prompt, style, direction))
+        raw = generate_image(prompt, style, compose_prompt(prompt, style, direction, density))
     except Exception as exc:  # noqa: BLE001
         return jsonify(error=str(exc)), 502
     try:
